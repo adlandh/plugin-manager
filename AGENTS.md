@@ -1,0 +1,52 @@
+# AGENTS.md
+
+This file provides guidance to AI coding agents when working with code in this repository.
+
+A macOS desktop app (Go + Fyne) that lists installed audio plugins (AU, VST, VST3, CLAP, AAX). It only reads files: it never loads or runs plugin code.
+
+## Commands
+
+Requires Go 1.27.5+ and Xcode Command Line Tools (Fyne uses cgo, so the first build is slow).
+
+```bash
+go run .
+go build -o plugin-manager .     # output is gitignored
+go vet ./...                     # the repo has no golangci-lint config
+go test ./...
+go test -run TestSortByHeader .
+go test -run 'TestReadBundle/повреждённый_plist' .   # subtest names are Russian, spaces become _
+```
+
+The linker warning `ignoring duplicate libraries: '-lobjc'` is harmless.
+
+## Language
+
+UI strings, code comments, error messages, test names, README and OpenSpec artifacts are in Russian. Commit messages are in English (conventional commits).
+
+## Architecture
+
+One `main` package: `scan.go` has no Fyne dependency, `main.go` is the window.
+
+Data flow: `defaultRoots()` → `scan()` → `ui.all` → `filter()` → `sortBy()` → `ui.shown` → table. `ui.update()` is the only place that derives `shown` from `all`; it runs after every search edit, header tap and completed scan.
+
+Things that span both files:
+
+- **Threading.** `rescan()` runs `scan` in a goroutine and hands the result back through `fyne.Do`. `ui` fields may only change on the Fyne thread. `compareVersion` is also Fyne-thread only, because its collator keeps internal buffers.
+- **"Scanning" state** is `u.refresh.Disabled()`; there is no separate flag. While it is set, `update()` leaves the status line alone.
+- **Sort order.** `scan` returns plugins ordered by name, and `sortBy` is stable, so the name order from `scan` is the tie-breaker for every column in both directions. Do not re-sort `ui.all` or make `sortBy` unstable.
+- **Unknown values** are empty strings in `Plugin`. The table renders them as `—`, and `sortBy` always puts them last.
+- **Columns** are defined once in the `columns` slice (title, width, value, comparator).
+
+Scanning rules that are easy to break:
+
+- An error in one folder is collected and shown in the status line, never aborts the walk. A missing root is not an error.
+- Bundles are not descended into. A symlink to a bundle counts as a plugin, but the callback must return `nil` for it: `SkipDir` on a non-directory would skip its siblings.
+- One `.component` can declare several Audio Units, giving several rows with the same path. AU vendor comes from the `Vendor: Name` component name; otherwise vendor is the second part of `CFBundleIdentifier`.
+
+The double `Resize` in `update()` works around a Fyne 2.8.5 bug in `ScrollToTop`; `TestSortScrollsToTop` covers it.
+
+UI tests use Fyne's headless `test` package (`test.NewTempApp`), so they need no display.
+
+## Specs
+
+`openspec/specs/plugin-inventory/spec.md` describes the required behaviour; update it when behaviour changes. Artifacts are written in Russian, but structural headings and SHALL/MUST stay in English (`openspec/config.yaml`). `openspec/changes` is gitignored, so in-progress changes exist only locally.
