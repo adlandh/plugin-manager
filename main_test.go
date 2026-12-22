@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 )
 
 func TestUpdateMessages(t *testing.T) {
@@ -31,4 +32,50 @@ func TestUpdateMessages(t *testing.T) {
 	check("", "Плагинов: 1", 1)
 	u.search.SetText("")
 	check("", "Плагинов: 2", 2)
+}
+
+// Поиск во время сканирования меняет сообщение, но не строку состояния.
+func TestSearchDuringScan(t *testing.T) {
+	test.NewTempApp(t)
+	u := newUI(nil)
+	u.refresh.Disable()
+	u.status.SetText("Сканирование…")
+
+	u.search.SetText("a")
+	if u.message.Text != "" {
+		t.Errorf("до первого результата message = %q, want пусто", u.message.Text)
+	}
+
+	u.all = []Plugin{{Name: "Alpha"}}
+	u.search.SetText("нет такого")
+	if u.message.Text != "Ничего не найдено" {
+		t.Errorf("message = %q, want «Ничего не найдено»", u.message.Text)
+	}
+	u.search.SetText("")
+	if u.message.Text != "" || len(u.shown) != 1 {
+		t.Errorf("message = %q, строк %d; want пусто и 1", u.message.Text, len(u.shown))
+	}
+	if u.status.Text != "Сканирование…" {
+		t.Errorf("status = %q", u.status.Text)
+	}
+}
+
+func TestSelectedPath(t *testing.T) {
+	test.NewTempApp(t)
+	u := newUI(nil)
+	u.all = []Plugin{{Name: "Alpha", Path: "/a.vst3"}, {Name: "Beta", Path: "/b.vst3"}}
+	u.update()
+
+	u.table.Select(widget.TableCellID{Row: 1})
+	if u.path.Text != "/b.vst3" {
+		t.Errorf("path = %q, want /b.vst3", u.path.Text)
+	}
+	u.search.SetText("alp")
+	if u.path.Text != pathHint {
+		t.Errorf("после поиска path = %q, want подсказку", u.path.Text)
+	}
+	u.table.Select(widget.TableCellID{Row: 0})
+	if u.path.Text != "/a.vst3" {
+		t.Errorf("path = %q, want /a.vst3", u.path.Text)
+	}
 }

@@ -64,6 +64,12 @@ func TestReadBundle(t *testing.T) {
 			[]Plugin{{Name: "PAINSTAGER", Vendor: "oraclesound", Version: "3.0.0"}}},
 		{"короткий идентификатор", "VST3", encode(t, plist.XMLFormat, map[string]any{"CFBundleIdentifier": "Guitar Rig 7.vst3"}),
 			[]Plugin{{Name: "File"}}},
+		{"некорректный элемент AudioComponents", "AU", encode(t, plist.XMLFormat, map[string]any{
+			"AudioComponents": []any{"мусор", map[string]any{"name": "V: One"}}}),
+			[]Plugin{{Name: "One", Vendor: "V"}}},
+		{"только некорректные AudioComponents", "AU", encode(t, plist.XMLFormat, map[string]any{
+			"AudioComponents": []any{"мусор"}}),
+			[]Plugin{{Name: "File"}}},
 		{"повреждённый plist", "VST3", []byte("<plist><dict><key>"), []Plugin{{Name: "File"}}},
 		{"нет plist", "AU", nil, []Plugin{{Name: "File"}}},
 	}
@@ -96,17 +102,19 @@ func TestScan(t *testing.T) {
 	if err := os.Symlink(filepath.Join(outside, "Real.vst3"), filepath.Join(system, "Aaa.vst3")); err != nil {
 		t.Fatal(err)
 	}
+	// Ссылки в никуда и на обычный файл плагинами не считаются.
+	for link, target := range map[string]string{"Dangling.vst3": "nowhere", "File.vst3": "readme.txt"} {
+		if err := os.Symlink(filepath.Join(system, target), filepath.Join(system, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	linkedRoot := filepath.Join(outside, "root")
 	if err := os.Symlink(user, linkedRoot); err != nil {
 		t.Fatal(err)
 	}
-	locked := filepath.Join(outside, "locked")
-	if err := os.Mkdir(locked, 0); err != nil {
-		t.Fatal(err)
-	}
 
 	var roots []Root
-	for _, dir := range []string{locked, filepath.Join(outside, "missing"), system, linkedRoot} {
+	for _, dir := range []string{filepath.Join(outside, "missing"), system, linkedRoot} {
 		roots = append(roots, Root{dir, "VST3", ".vst3"})
 	}
 	plugins, errs := scan(roots)
@@ -117,6 +125,26 @@ func TestScan(t *testing.T) {
 	}
 	if want := []string{"Aaa", "Alpha", "beta", "Gamma"}; !slices.Equal(names, want) {
 		t.Errorf("names = %q, want %q", names, want)
+	}
+	if len(errs) != 0 {
+		t.Errorf("errs = %v, want пусто", errs)
+	}
+}
+
+func TestScanUnreadableRoot(t *testing.T) {
+	dir := t.TempDir()
+	locked, open := filepath.Join(dir, "locked"), filepath.Join(dir, "open")
+	if err := os.Mkdir(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadDir(locked); err == nil {
+		t.Skip("права процесса позволяют читать папку с режимом 000")
+	}
+	makeBundle(t, filepath.Join(open, "Synth.vst3"), nil)
+
+	plugins, errs := scan([]Root{{locked, "VST3", ".vst3"}, {open, "VST3", ".vst3"}})
+	if len(plugins) != 1 || plugins[0].Name != "Synth" {
+		t.Errorf("plugins = %+v, want только Synth", plugins)
 	}
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "locked") {
 		t.Errorf("errs = %v, want одну ошибку про locked", errs)

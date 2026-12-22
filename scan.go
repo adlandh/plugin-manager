@@ -71,6 +71,12 @@ func scan(roots []Root) ([]Plugin, []error) {
 			if !strings.EqualFold(filepath.Ext(path), root.Ext) || !d.IsDir() && !isLink {
 				return nil
 			}
+			if isLink {
+				// Плагин — только ссылка на существующий каталог.
+				if target, err := os.Stat(path); err != nil || !target.IsDir() {
+					return nil
+				}
+			}
 			plugins = append(plugins, readBundle(path, root.Format)...)
 			if isLink {
 				return nil // SkipDir для не-каталога пропустил бы соседние плагины
@@ -113,7 +119,10 @@ func readBundle(path, format string) []Plugin {
 	if format == "AU" {
 		components, _ := info["AudioComponents"].([]any)
 		for _, c := range components {
-			component, _ := c.(map[string]any)
+			component, ok := c.(map[string]any)
+			if !ok {
+				continue
+			}
 			p := base
 			name := str(component, "name")
 			if vendor, title, ok := strings.Cut(name, ": "); ok {
