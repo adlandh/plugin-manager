@@ -73,7 +73,11 @@ func scan(roots []Root) ([]Plugin, []error) {
 			}
 			if isLink {
 				// Плагин — только ссылка на существующий каталог.
-				if target, err := os.Stat(path); err != nil || !target.IsDir() {
+				target, err := os.Stat(path)
+				if err != nil && !errors.Is(err, fs.ErrNotExist) {
+					errs = append(errs, fmt.Errorf("нет доступа к %s: %w", path, err))
+				}
+				if err != nil || !target.IsDir() {
 					return nil
 				}
 			}
@@ -119,12 +123,12 @@ func readBundle(path, format string) []Plugin {
 	if format == "AU" {
 		components, _ := info["AudioComponents"].([]any)
 		for _, c := range components {
-			component, ok := c.(map[string]any)
-			if !ok {
-				continue
+			component, _ := c.(map[string]any)
+			name := str(component, "name")
+			if name == "" {
+				continue // повреждённая запись
 			}
 			p := base
-			name := str(component, "name")
 			if vendor, title, ok := strings.Cut(name, ": "); ok {
 				p.Vendor = cmp.Or(strings.TrimSpace(vendor), p.Vendor)
 				name = strings.TrimSpace(title)

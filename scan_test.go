@@ -65,10 +65,10 @@ func TestReadBundle(t *testing.T) {
 		{"короткий идентификатор", "VST3", encode(t, plist.XMLFormat, map[string]any{"CFBundleIdentifier": "Guitar Rig 7.vst3"}),
 			[]Plugin{{Name: "File"}}},
 		{"некорректный элемент AudioComponents", "AU", encode(t, plist.XMLFormat, map[string]any{
-			"AudioComponents": []any{"мусор", map[string]any{"name": "V: One"}}}),
+			"AudioComponents": []any{"мусор", map[string]any{}, map[string]any{"name": "V: One"}}}),
 			[]Plugin{{Name: "One", Vendor: "V"}}},
 		{"только некорректные AudioComponents", "AU", encode(t, plist.XMLFormat, map[string]any{
-			"AudioComponents": []any{"мусор"}}),
+			"AudioComponents": []any{"мусор", map[string]any{}}}),
 			[]Plugin{{Name: "File"}}},
 		{"повреждённый plist", "VST3", []byte("<plist><dict><key>"), []Plugin{{Name: "File"}}},
 		{"нет plist", "AU", nil, []Plugin{{Name: "File"}}},
@@ -131,7 +131,9 @@ func TestScan(t *testing.T) {
 	}
 }
 
-func TestScanUnreadableRoot(t *testing.T) {
+// Недоступные папки, в том числе за ссылкой на плагин, дают ошибку,
+// но не мешают найти остальные плагины.
+func TestScanUnreadable(t *testing.T) {
 	dir := t.TempDir()
 	locked, open := filepath.Join(dir, "locked"), filepath.Join(dir, "open")
 	if err := os.Mkdir(locked, 0); err != nil {
@@ -141,13 +143,16 @@ func TestScanUnreadableRoot(t *testing.T) {
 		t.Skip("права процесса позволяют читать папку с режимом 000")
 	}
 	makeBundle(t, filepath.Join(open, "Synth.vst3"), nil)
+	if err := os.Symlink(filepath.Join(locked, "Real.vst3"), filepath.Join(open, "Link.vst3")); err != nil {
+		t.Fatal(err)
+	}
 
 	plugins, errs := scan([]Root{{locked, "VST3", ".vst3"}, {open, "VST3", ".vst3"}})
 	if len(plugins) != 1 || plugins[0].Name != "Synth" {
 		t.Errorf("plugins = %+v, want только Synth", plugins)
 	}
-	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "locked") {
-		t.Errorf("errs = %v, want одну ошибку про locked", errs)
+	if len(errs) != 2 || !strings.Contains(errs[0].Error(), "locked") || !strings.Contains(errs[1].Error(), "Link.vst3") {
+		t.Errorf("errs = %v, want ошибки про locked и Link.vst3", errs)
 	}
 }
 
