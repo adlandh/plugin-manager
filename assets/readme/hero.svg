@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+  <title id="title">Музыкальные плагины вашего Mac в одной таблице</title>
+  <desc id="desc">Рисунок окна Plugin Manager: поиск, таблица плагинов форматов AU, VST3, CLAP, AAX и VST, отсортированная по названию, и полный путь выбранной строки. Данные условные.</desc>
+  <defs>
+    <clipPath id="window-clip"><rect width="1088" height="440" rx="14"/></clipPath>
+  </defs>
+
+  <rect width="1200" height="720" rx="24" fill="#1F55D6"/>
+
+  <g id="headline" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="70" font-weight="700" letter-spacing="-1.5">
+    <text x="54" y="104">Музыкальные плагины</text>
+    <text x="54" y="184">вашего Mac в одной таблице</text>
+  </g>
+
+  <!-- Окно повторяет светлую тему Fyne, данные в таблице условные. -->
+  <g id="app-window" transform="translate(56 224)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" fill="#454545">
+    <g clip-path="url(#window-clip)">
+      <rect width="1088" height="440" fill="#FFFFFF"/>
+      <rect width="1088" height="40" fill="#EDEDED"/>
+      <rect y="104" width="1088" height="44" fill="#F5F5F5"/>
+    </g>
+
+    <g id="title-bar">
+      <circle cx="24" cy="20" r="7" fill="#FF5F57"/>
+      <circle cx="46" cy="20" r="7" fill="#FEBC2E"/>
+      <circle cx="68" cy="20" r="7" fill="#28C840"/>
+      <text x="544" y="27" text-anchor="middle" font-size="20" font-weight="600">Музыкальные плагины</text>
+    </g>
+
+    <g id="search">
+      <rect x="12" y="50" width="904" height="44" rx="6" fill="#F3F3F3" stroke="#DADADA"/>
+      <text x="26" y="79" fill="#6B6B6B">Поиск по названию, производителю или формату</text>
+      <rect x="928" y="50" width="148" height="44" rx="6" fill="#EFEFEF"/>
+      <text x="1002" y="79" text-anchor="middle">Обновить</text>
+    </g>
+
+    <g id="table-header" font-weight="600">
+      <path d="M20 130l8-9 8 9z" fill="#1F55D6"/>
+      <text x="44" y="133">Название</text>
+      <text x="270" y="133">Производитель</text>
+      <text x="484" y="133">Формат</text>
+      <text x="602" y="133">Версия</text>
+      <text x="718" y="133">Путь</text>
+    </g>
+
+    <rect id="selection" y="232" width="258" height="42" fill="#1F55D6" fill-opacity=".2"/>
+
+    <path id="grid" d="M0 148H1088M0 190H1088M0 232H1088M0 274H1088M0 316H1088M0 358H1088M258 104V358M472 104V358M590 104V358M706 104V358" stroke="#E3E3E3" fill="none"/>
+
+    <g id="rows">
+      <text y="176"><tspan x="20">Amber Delay</tspan><tspan x="270">Northlamp</tspan><tspan x="484">AU</tspan><tspan x="602">2.1.0</tspan><tspan x="718">/Library/Audio/Plug-Ins/Compo…</tspan></text>
+      <text y="218"><tspan x="20">Amber Delay</tspan><tspan x="270">northlamp</tspan><tspan x="484">VST3</tspan><tspan x="602">2.1.0</tspan><tspan x="718">/Library/Audio/Plug-Ins/VST3/A…</tspan></text>
+      <text y="260"><tspan x="20">Basalt Comp</tspan><tspan x="270">oakfold</tspan><tspan x="484">CLAP</tspan><tspan x="602">1.4.2</tspan><tspan x="718">/Users/me/Library/Audio/Plug-I…</tspan></text>
+      <text y="302"><tspan x="20">Cinder EQ</tspan><tspan x="270">oakfold</tspan><tspan x="484">AAX</tspan><tspan x="602">3.0</tspan><tspan x="718">/Library/Application Support/Av…</tspan></text>
+      <text y="344"><tspan x="20">Drift Chorus</tspan><tspan x="270">—</tspan><tspan x="484">VST</tspan><tspan x="602">—</tspan><tspan x="718">/Library/Audio/Plug-Ins/VST/Dri…</tspan></text>
+    </g>
+
+    <g id="footer">
+      <text x="20" y="389">/Users/me/Library/Audio/Plug-Ins/CLAP/Basalt Comp.clap</text>
+      <text x="20" y="423">Плагинов: 5</text>
+    </g>
+  </g>
+</svg>
