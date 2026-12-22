@@ -21,7 +21,7 @@ The linker warning `ignoring duplicate libraries: '-lobjc'` is harmless.
 
 ## Language
 
-UI strings, code comments, error messages, test names, README and OpenSpec artifacts are in Russian. Commit messages are in English (conventional commits).
+UI strings, code comments, error messages, subtest names, README and OpenSpec artifacts are in Russian. Identifiers, including top-level `Test…` functions, are in English, and so are commit messages (conventional commits).
 
 ## Architecture
 
