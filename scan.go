@@ -1,0 +1,151 @@
+package main
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"howett.net/plist"
+)
+
+// Plugin — одна строка списка. Пустые Vendor и Version означают «неизвестно».
+type Plugin struct {
+	Name, Vendor, Format, Version, Path string
+}
+
+// Root — папка, в которой ищутся плагины одного формата.
+type Root struct {
+	Dir, Format, Ext string
+}
+
+func defaultRoots() []Root {
+	bases := []string{"/Library/Audio/Plug-Ins"}
+	if home, err := os.UserHomeDir(); err != nil {
+		log.Printf("пользовательские папки пропущены: %v", err)
+	} else {
+		bases = append(bases, filepath.Join(home, "Library/Audio/Plug-Ins"))
+	}
+
+	var roots []Root
+	for _, base := range bases {
+		roots = append(roots,
+			Root{filepath.Join(base, "Components"), "AU", ".component"},
+			Root{filepath.Join(base, "VST"), "VST", ".vst"},
+			Root{filepath.Join(base, "VST3"), "VST3", ".vst3"},
+			Root{filepath.Join(base, "CLAP"), "CLAP", ".clap"},
+		)
+	}
+	return append(roots, Root{"/Library/Application Support/Avid/Audio/Plug-Ins", "AAX", ".aaxplugin"})
+}
+
+// scan возвращает плагины, упорядоченные по названию, и ошибки доступа к папкам.
+// Ошибка в одной папке не мешает обойти остальные.
+func scan(roots []Root) ([]Plugin, []error) {
+	var plugins []Plugin
+	var errs []error
+
+	for _, root := range roots {
+		// WalkDir не раскрывает ссылку, если корень сам является ссылкой.
+		dir, err := filepath.EvalSymlinks(root.Dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("нет доступа к %s: %w", root.Dir, err))
+			continue
+		}
+
+		// Колбэк сам собирает ошибки и никогда не прерывает обход.
+		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				errs = append(errs, fmt.Errorf("нет доступа к %s: %w", path, err))
+				return nil
+			}
+			isLink := d.Type()&fs.ModeSymlink != 0
+			if !strings.EqualFold(filepath.Ext(path), root.Ext) || !d.IsDir() && !isLink {
+				return nil
+			}
+			plugins = append(plugins, readBundle(path, root.Format)...)
+			if isLink {
+				return nil // SkipDir для не-каталога пропустил бы соседние плагины
+			}
+			return fs.SkipDir
+		})
+	}
+
+	slices.SortFunc(plugins, func(a, b Plugin) int {
+		return cmp.Or(
+			cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
+			cmp.Compare(a.Format, b.Format),
+			cmp.Compare(a.Path, b.Path),
+		)
+	})
+	return plugins, errs
+}
+
+// readBundle читает Info.plist плагина. Файл AU может объявлять несколько
+// плагинов, остальные форматы всегда дают ровно один.
+func readBundle(path, format string) []Plugin {
+	var info map[string]any
+	if data, err := os.ReadFile(filepath.Join(path, "Contents", "Info.plist")); err == nil {
+		if _, err := plist.Unmarshal(data, &info); err != nil {
+			info = nil
+		}
+	}
+
+	base := Plugin{
+		Name:    cmp.Or(str(info, "CFBundleName"), strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))),
+		Format:  format,
+		Version: cmp.Or(str(info, "CFBundleShortVersionString"), str(info, "CFBundleVersion")),
+		Path:    path,
+	}
+	if parts := strings.Split(str(info, "CFBundleIdentifier"), "."); len(parts) >= 3 {
+		base.Vendor = parts[1]
+	}
+
+	var plugins []Plugin
+	if format == "AU" {
+		components, _ := info["AudioComponents"].([]any)
+		for _, c := range components {
+			component, _ := c.(map[string]any)
+			p := base
+			name := str(component, "name")
+			if vendor, title, ok := strings.Cut(name, ": "); ok {
+				p.Vendor = cmp.Or(strings.TrimSpace(vendor), p.Vendor)
+				name = strings.TrimSpace(title)
+			}
+			p.Name = cmp.Or(name, p.Name)
+			plugins = append(plugins, p)
+		}
+	}
+	if len(plugins) == 0 {
+		return []Plugin{base}
+	}
+	return plugins
+}
+
+func str(m map[string]any, key string) string {
+	s, _ := m[key].(string)
+	return strings.TrimSpace(s)
+}
+
+// filter оставляет плагины, у которых название, производитель или формат
+// содержит query без учёта регистра.
+func filter(plugins []Plugin, query string) []Plugin {
+	query = strings.ToLower(strings.TrimSpace(query))
+	var found []Plugin
+	for _, p := range plugins {
+		if slices.ContainsFunc([]string{p.Name, p.Vendor, p.Format}, func(s string) bool {
+			return strings.Contains(strings.ToLower(s), query)
+		}) {
+			found = append(found, p)
+		}
+	}
+	return found
+}
