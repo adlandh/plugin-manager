@@ -28,6 +28,7 @@ type Root struct {
 
 func defaultRoots() []Root {
 	bases := []string{"/Library/Audio/Plug-Ins"}
+
 	if home, err := os.UserHomeDir(); err != nil {
 		log.Printf("пользовательские папки пропущены: %v", err)
 	} else {
@@ -43,52 +44,22 @@ func defaultRoots() []Root {
 			Root{filepath.Join(base, "CLAP"), "CLAP", ".clap"},
 		)
 	}
+
 	return append(roots, Root{"/Library/Application Support/Avid/Audio/Plug-Ins", "AAX", ".aaxplugin"})
 }
 
 // scan возвращает плагины, упорядоченные по названию, и ошибки доступа к папкам.
 // Ошибка в одной папке не мешает обойти остальные.
 func scan(roots []Root) ([]Plugin, []error) {
-	var plugins []Plugin
-	var errs []error
+	var (
+		plugins []Plugin
+		errs    []error
+	)
 
 	for _, root := range roots {
-		// WalkDir не раскрывает ссылку, если корень сам является ссылкой.
-		dir, err := filepath.EvalSymlinks(root.Dir)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			errs = append(errs, fmt.Errorf("нет доступа к %s: %w", root.Dir, err))
-			continue
-		}
-
-		// Колбэк сам собирает ошибки и никогда не прерывает обход.
-		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				errs = append(errs, fmt.Errorf("нет доступа к %s: %w", path, err))
-				return nil
-			}
-			isLink := d.Type()&fs.ModeSymlink != 0
-			if !strings.EqualFold(filepath.Ext(path), root.Ext) || !d.IsDir() && !isLink {
-				return nil
-			}
-			if isLink {
-				// Плагин — только ссылка на существующий каталог.
-				target, err := os.Stat(path)
-				if err != nil && !errors.Is(err, fs.ErrNotExist) {
-					errs = append(errs, fmt.Errorf("нет доступа к %s: %w", path, err))
-				}
-				if err != nil || !target.IsDir() {
-					return nil
-				}
-			}
-			plugins = append(plugins, readBundle(path, root.Format)...)
-			if isLink {
-				return nil // SkipDir для не-каталога пропустил бы соседние плагины
-			}
-			return fs.SkipDir
-		})
+		found, rootErrs := scanRoot(root)
+		plugins = append(plugins, found...)
+		errs = append(errs, rootErrs...)
 	}
 
 	slices.SortFunc(plugins, func(a, b Plugin) int {
@@ -98,13 +69,83 @@ func scan(roots []Root) ([]Plugin, []error) {
 			cmp.Compare(a.Path, b.Path),
 		)
 	})
+
 	return plugins, errs
+}
+
+// scanRoot обходит одну папку. Отсутствие папки не ошибка.
+func scanRoot(root Root) ([]Plugin, []error) {
+	// WalkDir не раскрывает ссылку, если корень сам является ссылкой.
+	dir, err := filepath.EvalSymlinks(root.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, []error{fmt.Errorf("нет доступа к %s: %w", root.Dir, err)}
+	}
+
+	var (
+		plugins []Plugin
+		errs    []error
+	)
+
+	// Колбэк сам собирает ошибки и никогда не прерывает обход.
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			errs = append(errs, fmt.Errorf("нет доступа к %s: %w", path, err))
+			return nil
+		}
+
+		ok, err := isBundle(path, d, root.Ext)
+		if err != nil {
+			errs = append(errs, err)
+		}
+
+		if !ok {
+			return nil
+		}
+
+		plugins = append(plugins, readBundle(path, root.Format)...)
+
+		if !d.IsDir() {
+			return nil // SkipDir для ссылки пропустил бы соседние плагины
+		}
+
+		return fs.SkipDir
+	})
+
+	return plugins, errs
+}
+
+// isBundle сообщает, является ли запись плагином: каталогом с расширением ext
+// или ссылкой на существующий каталог.
+func isBundle(path string, d fs.DirEntry, ext string) (bool, error) {
+	if !strings.EqualFold(filepath.Ext(path), ext) {
+		return false, nil
+	}
+
+	if d.Type()&fs.ModeSymlink == 0 {
+		return d.IsDir(), nil
+	}
+
+	target, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("нет доступа к %s: %w", path, err)
+	}
+
+	return target.IsDir(), nil
 }
 
 // readBundle читает Info.plist плагина. Файл AU может объявлять несколько
 // плагинов, остальные форматы всегда дают ровно один.
 func readBundle(path, format string) []Plugin {
 	var info map[string]any
+	//nolint:gosec // G304: путь получен обходом папок с плагинами
 	if data, err := os.ReadFile(filepath.Join(path, "Contents", "Info.plist")); err == nil {
 		if _, err := plist.Unmarshal(data, &info); err != nil {
 			info = nil
@@ -122,26 +163,32 @@ func readBundle(path, format string) []Plugin {
 	}
 
 	var plugins []Plugin
+
 	if format == "AU" {
 		components, _ := info["AudioComponents"].([]any)
 		for _, c := range components {
 			component, _ := c.(map[string]any)
+
 			name := str(component, "name")
 			if name == "" {
 				continue // повреждённая запись
 			}
+
 			p := base
 			if vendor, title, ok := strings.Cut(name, ": "); ok {
 				p.Vendor = cmp.Or(strings.TrimSpace(vendor), p.Vendor)
 				name = strings.TrimSpace(title)
 			}
+
 			p.Name = cmp.Or(name, p.Name)
 			plugins = append(plugins, p)
 		}
 	}
+
 	if len(plugins) == 0 {
 		return []Plugin{base}
 	}
+
 	return plugins
 }
 
@@ -154,7 +201,9 @@ func str(m map[string]any, key string) string {
 // содержит query без учёта регистра.
 func filter(plugins []Plugin, query string) []Plugin {
 	query = strings.ToLower(strings.TrimSpace(query))
+
 	var found []Plugin
+
 	for _, p := range plugins {
 		if slices.ContainsFunc([]string{p.Name, p.Vendor, p.Format}, func(s string) bool {
 			return strings.Contains(strings.ToLower(s), query)
@@ -162,6 +211,7 @@ func filter(plugins []Plugin, query string) []Plugin {
 			found = append(found, p)
 		}
 	}
+
 	return found
 }
 
@@ -181,6 +231,7 @@ func sortBy(plugins []Plugin, value func(Plugin) string, compare func(a, b strin
 		case desc:
 			return compare(y, x)
 		}
+
 		return compare(x, y)
 	})
 }

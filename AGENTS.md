@@ -10,14 +10,20 @@ Requires Go 1.27.5+ and Xcode Command Line Tools (Fyne uses cgo, so the first bu
 
 ```bash
 go run .
-go build -o plugin-manager .     # output is gitignored
-go vet ./...                     # the repo has no golangci-lint config
-go test ./...
+make build                       # ./plugin-manager, gitignored
+make build-app                   # ./Plugin Manager.app, gitignored
+make test                        # go test -race ./...
+make test-coverage
+make lint                        # golangci-lint v2, must report 0 issues
 go test -run TestSortByHeader .
 go test -run 'TestReadBundle/повреждённый_plist' .   # subtest names are Russian, spaces become _
 ```
 
 The linker warning `ignoring duplicate libraries: '-lobjc'` is harmless.
+
+The repo has no golangci-lint config of its own: the linter picks up the shared `../.golangci.yml` when it exists. Do not run a plain `golangci-lint run --fix`: the `fieldalignment` fix drops struct field comments. `--enable-only wsl_v5 --fix` is safe.
+
+`Plugin Manager.app` is ad-hoc signed and meant for the machine it was built on. `CFBundleIdentifier` in `Info.plist` must match the ID in `app.NewWithID`.
 
 ## Language
 

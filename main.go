@@ -14,16 +14,16 @@ import (
 )
 
 var columns = []struct {
-	title   string
-	width   float32
 	value   func(Plugin) string
 	compare func(a, b string) int
+	title   string
+	width   float32
 }{
-	{"Название", 260, func(p Plugin) string { return p.Name }, compareText},
-	{"Производитель", 190, func(p Plugin) string { return p.Vendor }, compareText},
-	{"Формат", 100, func(p Plugin) string { return p.Format }, compareText},
-	{"Версия", 110, func(p Plugin) string { return p.Version }, compareVersion},
-	{"Путь", 620, func(p Plugin) string { return p.Path }, compareText},
+	{title: "Название", width: 260, value: func(p Plugin) string { return p.Name }, compare: compareText},
+	{title: "Производитель", width: 190, value: func(p Plugin) string { return p.Vendor }, compare: compareText},
+	{title: "Формат", width: 100, value: func(p Plugin) string { return p.Format }, compare: compareText},
+	{title: "Версия", width: 110, value: func(p Plugin) string { return p.Version }, compare: compareVersion},
+	{title: "Путь", width: 620, value: func(p Plugin) string { return p.Path }, compare: compareText},
 }
 
 const pathHint = "Выберите строку, чтобы увидеть полный путь"
@@ -38,6 +38,7 @@ func newHeader() fyne.CanvasObject {
 	h.Alignment = widget.ButtonAlignLeading
 	h.Importance = widget.LowImportance
 	h.ExtendBaseWidget(h)
+
 	return h
 }
 
@@ -49,6 +50,13 @@ func (h *header) Cursor() desktop.Cursor {
 
 // ui хранит состояние окна. Поля меняются только в потоке Fyne.
 type ui struct {
+	search  *widget.Entry
+	refresh *widget.Button
+	table   *widget.Table
+	message *widget.Label
+	path    *widget.Label // полный путь выбранной строки, его можно выделить
+	status  *widget.Label
+
 	roots []Root
 
 	all, shown []Plugin
@@ -56,13 +64,6 @@ type ui struct {
 
 	sortCol  int // индекс в columns
 	sortDesc bool
-
-	search  *widget.Entry
-	refresh *widget.Button
-	table   *widget.Table
-	message *widget.Label
-	path    *widget.Label // полный путь выбранной строки, его можно выделить
-	status  *widget.Label
 }
 
 func newUI(roots []Root) *ui {
@@ -85,6 +86,7 @@ func newUI(roots []Root) *ui {
 		func() fyne.CanvasObject {
 			label := widget.NewLabel("")
 			label.Truncation = fyne.TextTruncateEllipsis
+
 			return label
 		},
 		func(id widget.TableCellID, cell fyne.CanvasObject) {
@@ -92,7 +94,10 @@ func newUI(roots []Root) *ui {
 			if text == "" {
 				text = "—"
 			}
-			cell.(*widget.Label).SetText(text)
+
+			if label, ok := cell.(*widget.Label); ok {
+				label.SetText(text)
+			}
 		},
 	)
 	u.table.OnSelected = func(id widget.TableCellID) {
@@ -102,23 +107,34 @@ func newUI(roots []Root) *ui {
 	}
 	u.table.ShowHeaderRow = true
 	u.table.CreateHeader = newHeader
-	u.table.UpdateHeader = func(id widget.TableCellID, cell fyne.CanvasObject) {
-		h := cell.(*header)
-		h.Text = columns[id.Col].title
-		h.Icon = nil
-		if id.Col == u.sortCol {
-			h.Icon = theme.MenuDropUpIcon()
-			if u.sortDesc {
-				h.Icon = theme.MenuDropDownIcon()
-			}
-		}
-		h.OnTapped = func() { u.sort(id.Col) }
-		h.Refresh()
-	}
+	u.table.UpdateHeader = u.updateHeader
+
 	for i, c := range columns {
 		u.table.SetColumnWidth(i, c.width)
 	}
+
 	return u
+}
+
+// updateHeader показывает название колонки и направление сортировки.
+func (u *ui) updateHeader(id widget.TableCellID, cell fyne.CanvasObject) {
+	h, ok := cell.(*header)
+	if !ok {
+		return
+	}
+
+	h.Text = columns[id.Col].title
+
+	h.Icon = nil
+	if id.Col == u.sortCol {
+		h.Icon = theme.MenuDropUpIcon()
+		if u.sortDesc {
+			h.Icon = theme.MenuDropDownIcon()
+		}
+	}
+
+	h.OnTapped = func() { u.sort(id.Col) }
+	h.Refresh()
 }
 
 func (u *ui) content() fyne.CanvasObject {
@@ -132,9 +148,11 @@ func (u *ui) content() fyne.CanvasObject {
 // rescan сканирует папки в фоне. Вызывать из потока Fyne.
 func (u *ui) rescan() {
 	u.refresh.Disable()
+
 	u.status.SetText("Сканирование…")
 	go func() {
 		plugins, errs := scan(u.roots)
+
 		fyne.Do(func() {
 			u.all, u.errs = plugins, errs
 			u.refresh.Enable()
@@ -179,10 +197,12 @@ func (u *ui) update() {
 	if scanning {
 		return // строку состояния обновит завершившееся сканирование
 	}
+
 	status := fmt.Sprintf("Плагинов: %d", len(u.shown))
 	if err := errors.Join(u.errs...); err != nil {
 		status += "\n" + err.Error()
 	}
+
 	u.status.SetText(status)
 }
 
