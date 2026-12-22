@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   govulncheck:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       # Scan with the current stable toolchain: go.mod's exact minimum would report fixed stdlib CVEs.
