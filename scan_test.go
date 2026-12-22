@@ -169,3 +169,47 @@ func TestFilter(t *testing.T) {
 		}
 	}
 }
+
+func TestSortBy(t *testing.T) {
+	// Исходный порядок — по названию, как после scan.
+	plugins := []Plugin{
+		{Name: "Alpha", Vendor: "beta", Format: "VST3", Version: "10.0"},
+		{Name: "Beta", Vendor: "Alpha", Format: "VST3", Version: "9.10"},
+		{Name: "Delta", Vendor: "", Format: "AU", Version: ""},
+		{Name: "Gamma", Vendor: "ALPHA", Format: "AU", Version: "9.0"},
+	}
+	vendor := func(p Plugin) string { return p.Vendor }
+	format := func(p Plugin) string { return p.Format }
+	version := func(p Plugin) string { return p.Version }
+
+	for _, tt := range []struct {
+		name    string
+		value   func(Plugin) string
+		compare func(a, b string) int
+		desc    bool
+		want    string
+	}{
+		{"производитель ↑", vendor, compareText, false, "Beta Gamma Alpha Delta"},
+		{"производитель ↓", vendor, compareText, true, "Alpha Beta Gamma Delta"},
+		{"формат ↑", format, compareText, false, "Delta Gamma Alpha Beta"},
+		{"формат ↓", format, compareText, true, "Alpha Beta Delta Gamma"},
+		{"версия ↑", version, compareVersion, false, "Gamma Beta Alpha Delta"},
+		{"версия ↓", version, compareVersion, true, "Alpha Beta Gamma Delta"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			sorted := slices.Clone(plugins)
+			sortBy(sorted, tt.value, tt.compare, tt.desc)
+			if got := names(sorted); got != tt.want {
+				t.Errorf("порядок %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func names(plugins []Plugin) string {
+	var list []string
+	for _, p := range plugins {
+		list = append(list, p.Name)
+	}
+	return strings.Join(list, " ")
+}

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 	"howett.net/plist"
 )
 
@@ -162,3 +164,31 @@ func filter(plugins []Plugin, query string) []Plugin {
 	}
 	return found
 }
+
+// sortBy упорядочивает plugins по одному полю, пустые значения всегда в конце.
+// Сортировка стабильная: при равных значениях остаётся порядок по названию,
+// который задал scan.
+func sortBy(plugins []Plugin, value func(Plugin) string, compare func(a, b string) int, desc bool) {
+	slices.SortStableFunc(plugins, func(a, b Plugin) int {
+		x, y := value(a), value(b)
+		switch {
+		case x == "" && y == "":
+			return 0
+		case x == "":
+			return 1
+		case y == "":
+			return -1
+		case desc:
+			return compare(y, x)
+		}
+		return compare(x, y)
+	})
+}
+
+func compareText(a, b string) int {
+	return cmp.Compare(strings.ToLower(a), strings.ToLower(b))
+}
+
+// compareVersion сравнивает числа внутри строк как числа: 9.0 < 10.0.
+// Collator хранит буферы, поэтому вызывать только из потока Fyne.
+var compareVersion = collate.New(language.Und, collate.Numeric, collate.IgnoreCase).CompareString

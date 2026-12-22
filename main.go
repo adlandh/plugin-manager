@@ -8,23 +8,44 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
 var columns = []struct {
-	title string
-	width float32
-	value func(Plugin) string
+	title   string
+	width   float32
+	value   func(Plugin) string
+	compare func(a, b string) int
 }{
-	{"Название", 260, func(p Plugin) string { return p.Name }},
-	{"Производитель", 190, func(p Plugin) string { return p.Vendor }},
-	{"Формат", 80, func(p Plugin) string { return p.Format }},
-	{"Версия", 110, func(p Plugin) string { return p.Version }},
-	{"Путь", 620, func(p Plugin) string { return p.Path }},
+	{"Название", 260, func(p Plugin) string { return p.Name }, compareText},
+	{"Производитель", 190, func(p Plugin) string { return p.Vendor }, compareText},
+	{"Формат", 100, func(p Plugin) string { return p.Format }, compareText},
+	{"Версия", 110, func(p Plugin) string { return p.Version }, compareVersion},
+	{"Путь", 620, func(p Plugin) string { return p.Path }, compareText},
 }
 
 const pathHint = "Выберите строку, чтобы увидеть полный путь"
+
+// header — заголовок колонки, по нажатию сортирует таблицу.
+type header struct {
+	widget.Button
+}
+
+func newHeader() fyne.CanvasObject {
+	h := &header{}
+	h.Alignment = widget.ButtonAlignLeading
+	h.Importance = widget.LowImportance
+	h.ExtendBaseWidget(h)
+	return h
+}
+
+// Cursor убирает курсор изменения ширины: таблица не узнаёт, что указатель
+// перешёл с границы колонки на кнопку.
+func (h *header) Cursor() desktop.Cursor {
+	return desktop.DefaultCursor
+}
 
 // ui хранит состояние окна. Поля меняются только в потоке Fyne.
 type ui struct {
@@ -32,6 +53,9 @@ type ui struct {
 
 	all, shown []Plugin
 	errs       []error
+
+	sortCol  int // индекс в columns
+	sortDesc bool
 
 	search  *widget.Entry
 	refresh *widget.Button
@@ -56,14 +80,13 @@ func newUI(roots []Root) *ui {
 	u.path.Wrapping = fyne.TextWrapBreak
 	u.status.Wrapping = fyne.TextWrapWord
 
-	newCell := func() fyne.CanvasObject {
-		label := widget.NewLabel("")
-		label.Truncation = fyne.TextTruncateEllipsis
-		return label
-	}
 	u.table = widget.NewTable(
 		func() (int, int) { return len(u.shown), len(columns) },
-		newCell,
+		func() fyne.CanvasObject {
+			label := widget.NewLabel("")
+			label.Truncation = fyne.TextTruncateEllipsis
+			return label
+		},
 		func(id widget.TableCellID, cell fyne.CanvasObject) {
 			text := columns[id.Col].value(u.shown[id.Row])
 			if text == "" {
@@ -78,11 +101,19 @@ func newUI(roots []Root) *ui {
 		}
 	}
 	u.table.ShowHeaderRow = true
-	u.table.CreateHeader = newCell
+	u.table.CreateHeader = newHeader
 	u.table.UpdateHeader = func(id widget.TableCellID, cell fyne.CanvasObject) {
-		label := cell.(*widget.Label)
-		label.TextStyle.Bold = true
-		label.SetText(columns[id.Col].title)
+		h := cell.(*header)
+		h.Text = columns[id.Col].title
+		h.Icon = nil
+		if id.Col == u.sortCol {
+			h.Icon = theme.MenuDropUpIcon()
+			if u.sortDesc {
+				h.Icon = theme.MenuDropDownIcon()
+			}
+		}
+		h.OnTapped = func() { u.sort(id.Col) }
+		h.Refresh()
 	}
 	for i, c := range columns {
 		u.table.SetColumnWidth(i, c.width)
@@ -112,13 +143,26 @@ func (u *ui) rescan() {
 	}()
 }
 
-// update применяет поисковый запрос к последнему результату сканирования.
+// sort сортирует по колонке col, повторный вызов меняет направление.
+func (u *ui) sort(col int) {
+	u.sortDesc = col == u.sortCol && !u.sortDesc
+	u.sortCol = col
+	u.update()
+}
+
+// update применяет поисковый запрос и сортировку к последнему результату сканирования.
 func (u *ui) update() {
 	u.shown = filter(u.all, u.search.Text)
+	c := columns[u.sortCol]
+	sortBy(u.shown, c.value, c.compare, u.sortDesc)
 	u.table.UnselectAll()
 	u.path.SetText(pathHint)
 	u.table.Refresh()
 	u.table.ScrollToTop()
+	// Fyne 2.8.5: ScrollToTop меняет смещение, но не сдвигает строки до смены размера.
+	size := u.table.Size()
+	u.table.Resize(size.AddWidthHeight(0, 1))
+	u.table.Resize(size)
 
 	scanning := u.refresh.Disabled()
 	switch {

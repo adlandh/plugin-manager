@@ -2,10 +2,14 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -77,5 +81,107 @@ func TestSelectedPath(t *testing.T) {
 	u.table.Select(widget.TableCellID{Row: 0})
 	if u.path.Text != "/a.vst3" {
 		t.Errorf("path = %q, want /a.vst3", u.path.Text)
+	}
+}
+
+func TestSortByHeader(t *testing.T) {
+	test.NewTempApp(t)
+	u := newUI(nil)
+	w := test.NewTempWindow(t, u.table)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(1400, 400))
+
+	// Порядок по названию, как после scan.
+	u.all = []Plugin{
+		{Name: "Alpha", Vendor: "V2", Format: "VST3", Version: "10.0", Path: "/3"},
+		{Name: "Beta", Vendor: "V1", Format: "VST3", Version: "9.0", Path: "/1"},
+		{Name: "Gamma", Vendor: "V3", Format: "AU", Version: "", Path: "/2"},
+	}
+	u.update()
+
+	headers := func() map[string]*header {
+		found := map[string]*header{}
+		for _, o := range test.LaidOutObjects(u.table) {
+			if h, ok := o.(*header); ok && h.Visible() {
+				found[h.Text] = h
+			}
+		}
+		return found
+	}
+	check := func(title string, desc bool, want string) {
+		t.Helper()
+		if got := names(u.shown); got != want {
+			t.Errorf("%s, desc = %v: порядок %q, want %q", title, desc, got, want)
+		}
+		all := headers()
+		if len(all) != len(columns) {
+			t.Fatalf("заголовков %d, want %d", len(all), len(columns))
+		}
+		icon := theme.MenuDropUpIcon()
+		if desc {
+			icon = theme.MenuDropDownIcon()
+		}
+		for name, h := range all {
+			if name != title && h.Icon != nil {
+				t.Errorf("лишний индикатор у «%s»", name)
+			}
+			if name == title && (h.Icon == nil || h.Icon.Name() != icon.Name()) {
+				t.Errorf("неверный индикатор у «%s»", name)
+			}
+			if h.MinSize().Width > h.Size().Width {
+				t.Errorf("заголовок «%s» не помещается: %v > %v", name, h.MinSize().Width, h.Size().Width)
+			}
+		}
+	}
+	tap := func(title string) {
+		t.Helper()
+		// Таблица начинается в углу окна и не прокручена.
+		test.TapCanvas(w.Canvas(), headers()[title].Position().AddXY(10, 10))
+	}
+
+	check("Название", false, "Alpha Beta Gamma")
+	tap("Название")
+	check("Название", true, "Gamma Beta Alpha")
+	for _, tt := range []struct{ title, asc, desc string }{
+		{"Производитель", "Beta Alpha Gamma", "Gamma Alpha Beta"},
+		{"Формат", "Gamma Alpha Beta", "Alpha Beta Gamma"},
+		{"Путь", "Beta Gamma Alpha", "Alpha Gamma Beta"},
+		{"Версия", "Beta Alpha Gamma", "Alpha Beta Gamma"},
+	} {
+		tap(tt.title)
+		check(tt.title, false, tt.asc)
+		tap(tt.title)
+		check(tt.title, true, tt.desc)
+	}
+
+	// Поиск и новое сканирование не сбрасывают сортировку.
+	u.search.SetText("vst3")
+	check("Версия", true, "Alpha Beta")
+	u.all = append(u.all, Plugin{Name: "Omega", Format: "VST3", Version: "11.0"})
+	u.update()
+	check("Версия", true, "Omega Alpha Beta")
+}
+
+// Сортировка возвращает к первой строке и не меняет горизонтальную прокрутку.
+func TestSortScrollsToTop(t *testing.T) {
+	test.NewTempApp(t)
+	u := newUI(nil)
+	w := test.NewTempWindow(t, u.table)
+	w.Resize(fyne.NewSize(700, 400))
+	for i := range 50 {
+		u.all = append(u.all, Plugin{Name: fmt.Sprintf("Plugin %02d", i), Format: "AU"})
+	}
+	u.sort(2)
+	scroll := func(dx, dy float32) { test.Scroll(w.Canvas(), fyne.NewPos(100, 200), dx, dy) }
+	scroll(-90, 0)
+	want := w.Canvas().Capture()
+
+	scroll(0, -50)
+	if reflect.DeepEqual(want, w.Canvas().Capture()) {
+		t.Fatal("таблица не прокрутилась")
+	}
+	u.update()
+	if !reflect.DeepEqual(want, w.Canvas().Capture()) {
+		t.Error("после сортировки положение таблицы неверное")
 	}
 }

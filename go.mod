@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	fyne.io/fyne/v2 v2.8.5
+	golang.org/x/text v0.45.0
 	howett.net/plist v1.0.1
 )
 
@@ -38,5 +39,4 @@ require (
 	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
-	golang.org/x/text v0.45.0 // indirect
 )
