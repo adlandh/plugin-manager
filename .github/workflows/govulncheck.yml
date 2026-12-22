@@ -2,8 +2,10 @@ name: govulncheck
 
 on:
   pull_request:
+    paths-ignore: ['**.md', 'assets/**']
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'assets/**']
   schedule:
     - cron: "0 6 * * 1"
 
