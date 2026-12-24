@@ -55,6 +55,7 @@ Things that span both files:
 - **"Scanning" state** is `u.refresh.Disabled()`; there is no separate flag. While it is set, `update()` leaves the status line alone.
 - **Sort order.** `scan` returns plugins ordered by name, and `sortBy` is stable, so the name order from `scan` is the tie-breaker for every column in both directions. Do not re-sort `ui.all` or make `sortBy` unstable.
 - **Unknown values** are empty strings in `Plugin`. The table renders them as `—`, and `sortBy` always puts them last.
+- **Right click** is handled by `pluginTable`, not by the cells: Fyne sends every click to the deepest object that implements any tap interface, so a cell with `TappedSecondary` would swallow left clicks and break row selection.
 - **Columns** are defined once in the `columns` slice (title, width, value, comparator).
 
 Scanning rules that are easy to break:

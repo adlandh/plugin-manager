@@ -3,11 +3,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -81,6 +83,108 @@ func TestSelectedPath(t *testing.T) {
 	u.table.Select(widget.TableCellID{Row: 0})
 	if u.path.Text != "/a.vst3" {
 		t.Errorf("path = %q, want /a.vst3", u.path.Text)
+	}
+}
+
+// urlApp подменяет открытие адресов, чтобы тесты не запускали Finder.
+type urlApp struct {
+	fyne.App
+
+	err    error
+	opened string
+}
+
+func (a *urlApp) OpenURL(u *url.URL) error {
+	a.opened = u.String()
+	return a.err
+}
+
+func TestContextMenu(t *testing.T) {
+	a := &urlApp{App: test.NewTempApp(t)}
+	fyne.SetCurrentApp(a)
+	u := newUI(nil)
+	w := test.NewTempWindow(t, u.table)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(1400, 400))
+	u.all = []Plugin{
+		{Name: "Alpha", Path: "/VST3/My Vendor/a.vst3"},
+		{Name: "Beta", Path: "/VST3/Папка #1 100%/b.vst3"},
+	}
+	u.update()
+
+	overlays := w.Canvas().Overlays()
+	// Координаты строк при высоте по умолчанию, таблица начинается в углу окна.
+	rowY := func(row int) float32 {
+		height := widget.NewLabel("").MinSize().Height + theme.Padding()
+		return newHeader().MinSize().Height + theme.Padding() + height*float32(row) + 10
+	}
+	rightClick := func(x, y float32) {
+		if top := overlays.Top(); top != nil {
+			overlays.Remove(top)
+		}
+		test.TapSecondaryAt(u.table, fyne.NewPos(x, y))
+	}
+	choose := func(label string) {
+		t.Helper()
+		var item fyne.Tappable
+		for _, o := range test.LaidOutObjects(overlays.Top()) {
+			if tappable, ok := o.(fyne.Tappable); ok {
+				item = tappable // текст пункта идёт сразу после самого пункта
+			}
+			if text, ok := o.(*canvas.Text); ok && text.Text == label {
+				test.Tap(item)
+				return
+			}
+		}
+		t.Fatalf("в меню нет пункта «%s»", label)
+	}
+	check := func(row int) {
+		t.Helper()
+		if u.selected != row || u.path.Text != u.shown[row].Path || overlays.Top() == nil {
+			t.Errorf("selected = %d, path = %q, меню открыто = %v; want строка %d и меню",
+				u.selected, u.path.Text, overlays.Top() != nil, row)
+		}
+	}
+
+	rightClick(20, rowY(0))
+	check(0)
+	rightClick(20, rowY(0)) // уже выделенная ячейка
+	check(0)
+	rightClick(700, rowY(1)) // другая строка, последняя колонка
+	check(1)
+
+	for name, y := range map[string]float32{"заголовок": 5, "пустое место": rowY(2)} {
+		rightClick(20, y)
+		if overlays.Top() != nil || u.selected != -1 || u.path.Text != pathHint {
+			t.Errorf("%s: меню открыто = %v, selected = %d, path = %q",
+				name, overlays.Top() != nil, u.selected, u.path.Text)
+		}
+	}
+
+	rightClick(20, rowY(0))
+	choose("Скопировать путь к папке")
+	if got := a.Clipboard().Content(); got != "/VST3/My Vendor" {
+		t.Errorf("в буфере %q, want /VST3/My Vendor", got)
+	}
+
+	// Сканирование при открытом меню не меняет папку.
+	rightClick(20, rowY(1))
+	u.all = []Plugin{{Name: "Omega", Path: "/other/o.vst3"}}
+	u.update()
+	choose("Открыть в Finder")
+	opened, err := url.Parse(a.opened)
+	if err != nil || opened.Scheme != "file" || opened.Path != "/VST3/Папка #1 100%" {
+		t.Errorf("открыт адрес %q (%v), want папку /VST3/Папка #1 100%%", a.opened, err)
+	}
+	if u.status.Text != "Плагинов: 1" {
+		t.Errorf("status = %q, want без ошибки", u.status.Text)
+	}
+
+	a.err = errors.New("exit status 1")
+	rightClick(20, rowY(0))
+	choose("Открыть в Finder")
+	if want := "Не удалось открыть папку /other: exit status 1"; u.status.Text != want {
+		t.Errorf("status = %q, want %q", u.status.Text, want)
 	}
 }
 
