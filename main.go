@@ -151,6 +151,7 @@ func (u *ui) newTable() {
 	u.table = &pluginTable{
 		onSecondary: u.showMenu,
 		onHover:     u.hover,
+		widths:      make([]float32, len(columns)),
 
 		Length:        func() (int, int) { return len(u.shown), len(columns) },
 		CreateCell:    newCell,
@@ -175,6 +176,7 @@ func (u *ui) newTable() {
 	}
 
 	for i, c := range columns {
+		u.table.widths[i] = c.width
 		u.table.SetColumnWidth(i, c.width)
 	}
 }
@@ -239,6 +241,8 @@ func (u *ui) updateHeader(id widget.TableCellID, object fyne.CanvasObject) {
 		return
 	}
 
+	// Размер заголовка таблица задаёт до этого вызова, в том числе когда колонку тянут мышью.
+	u.table.widths[id.Col] = h.Size().Width
 	h.button.Text = columns[id.Col].title
 
 	h.button.Icon = nil

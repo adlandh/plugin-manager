@@ -568,6 +568,16 @@ func TestPathColumnWidth(t *testing.T) {
 	if got := width(); got != columns[last].width {
 		t.Errorf("при ширине 900 колонка %v, want %v", got, columns[last].width)
 	}
+
+	// Остаток считается от ширин, которые другим колонкам задали мышью.
+	for i, delta := range []float32{100, -100} {
+		u.table.SetColumnWidth(0, columns[0].width+delta)
+		window := float32(1600 + i*100)
+		w.Resize(fyne.NewSize(window, 400))
+		if got, want := width(), window-rest-delta; got != want {
+			t.Errorf("первая колонка изменена на %v: колонка пути %v, want %v", delta, got, want)
+		}
+	}
 }
 
 func TestTitleBar(t *testing.T) {

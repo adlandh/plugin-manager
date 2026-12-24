@@ -254,6 +254,7 @@ func (h *header) CreateRenderer() fyne.WidgetRenderer {
 type pluginTable struct {
 	onSecondary func(*fyne.PointEvent)
 	onHover     func(row int) // -1 — указатель вне строк
+	widths      []float32     // текущие ширины колонок: сама таблица их не сообщает
 
 	widget.Table
 }
@@ -297,8 +298,8 @@ func (t *pluginTable) Resize(size fyne.Size) {
 		last := len(columns) - 1
 
 		rest := size.Width
-		for _, c := range columns[:last] {
-			rest -= c.width + theme.Padding()
+		for _, width := range t.widths[:last] {
+			rest -= width + theme.Padding()
 		}
 
 		t.SetColumnWidth(last, max(columns[last].width, rest))
