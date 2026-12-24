@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleExecutable</key>
 	<string>plugin-manager</string>
+	<key>CFBundleIconFile</key>
+	<string>AudioPlug.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>local.plugin-manager</string>
 	<key>CFBundleName</key>
