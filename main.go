@@ -2,39 +2,49 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
-	"image/color"
 	"net/url"
 	"path/filepath"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
+// columns описывает таблицу. Последняя колонка занимает всю оставшуюся ширину,
+// width для неё — минимум.
 var columns = []struct {
 	value   func(Plugin) string
 	compare func(a, b string) int
 	show    func(string) string // вид известного значения в ячейке, nil — без изменений
 	title   string
 	width   float32
+	tag     bool // показать значение плашкой
+	mono    bool // моноширинный шрифт
 }{
-	{title: "Название", width: 260, value: func(p Plugin) string { return p.Name }, compare: compareText},
-	{title: "Производитель", width: 190, value: func(p Plugin) string { return p.Vendor }, compare: compareText},
-	{title: "Формат", width: 100, value: func(p Plugin) string { return p.Format }, compare: compareText},
-	{title: "Версия", width: 110, value: func(p Plugin) string { return p.Version }, compare: compareVersion},
+	{title: "Название", width: 240, value: func(p Plugin) string { return p.Name }, compare: compareText},
+	{title: "Производитель", width: 185, value: func(p Plugin) string { return p.Vendor }, compare: compareText},
+	{title: "Формат", width: 110, value: func(p Plugin) string { return p.Format }, compare: compareText, tag: true},
+	{title: "Версия", width: 105, value: func(p Plugin) string { return p.Version }, compare: compareVersion},
 	{
-		title: "Размер", width: 100, value: func(p Plugin) string { return p.Size }, compare: compareVersion,
+		title: "Размер", width: 105, value: func(p Plugin) string { return p.Size }, compare: compareVersion,
 		show: formatSize,
 	},
-	{title: "Путь", width: 620, value: func(p Plugin) string { return p.Path }, compare: compareText},
+	{title: "Путь", width: 300, value: func(p Plugin) string { return p.Path }, compare: compareText, mono: true},
 }
 
-const pathHint = "Выберите строку, чтобы увидеть полный путь"
+const (
+	appName  = "Plugin Manager"
+	pathHint = "Выберите строку, чтобы увидеть полный путь"
+
+	windowButtonsWidth = 92 // место в шапке под кнопками окна macOS
+)
 
 // Режимы темы. Любое другое значение означает автоматический режим: тему задаёт macOS.
 const (
@@ -45,63 +55,30 @@ const (
 	themeKey = "theme" // ключ в настройках приложения
 )
 
-// variantTheme — тема, которая не зависит от оформления macOS.
-type variantTheme struct {
-	fyne.Theme
+// themeModes — режимы в порядке кнопок переключателя.
+var themeModes = []string{themeLight, themeDark, themeAuto}
 
-	variant fyne.ThemeVariant
-}
-
-// Color реализует fyne.Theme.
-func (t variantTheme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
-	return t.Theme.Color(name, t.variant)
-}
-
-// header — заголовок колонки, по нажатию сортирует таблицу.
-type header struct {
-	widget.Button
-}
-
-func newHeader() fyne.CanvasObject {
-	h := &header{}
-	h.Alignment = widget.ButtonAlignLeading
-	h.Importance = widget.LowImportance
-	h.ExtendBaseWidget(h)
-
-	return h
-}
-
-// Cursor убирает курсор изменения ширины: таблица не узнаёт, что указатель
-// перешёл с границы колонки на кнопку.
-func (h *header) Cursor() desktop.Cursor {
-	return desktop.DefaultCursor
-}
-
-// pluginTable — таблица, которая сообщает о правом клике. Ячейкам этот метод
-// добавлять нельзя: они перехватят и левый клик, и строки перестанут выделяться.
-type pluginTable struct {
-	onSecondary func(*fyne.PointEvent)
-
-	widget.Table
-}
-
-// TappedSecondary реализует fyne.SecondaryTappable.
-func (t *pluginTable) TappedSecondary(e *fyne.PointEvent) {
-	t.onSecondary(e)
-}
+// formats — фильтры в порядке кнопок, пустой показывает все форматы.
+var formats = []string{"", "AU", "VST3", "VST", "CLAP", "AAX"}
 
 // ui хранит состояние окна. Поля меняются только в потоке Fyne.
 type ui struct {
-	search      *widget.Entry
-	switchTheme *widget.Button
-	autoTheme   *widget.Button // выделена в автоматическом режиме
-	refresh     *widget.Button
-	table       *pluginTable
-	message     *widget.Label
-	path        *widget.Label // полный путь выбранной строки, его можно выделить
-	status      *widget.Label
+	search  *widget.Entry
+	themes  []*button // в порядке themeModes
+	formats []*button // в порядке formats
+	refresh *widget.Button
+	table   *pluginTable
+	message *widget.Label
 
-	themeMode string // themeAuto, themeLight или themeDark
+	name     *widget.Label // название выбранного плагина
+	nameLine *widget.Separator
+	path     *widget.Label // полный путь выбранной строки, его можно выделить
+	copyPath *button
+	pathRow  *fyne.Container // path и copyPath
+	status   *widget.Label   // число плагинов или ход сканирования
+	problems *widget.Label   // ошибки, скрыта без них
+
+	format string // действующий фильтр из formats
 
 	roots []Root
 
@@ -109,140 +86,216 @@ type ui struct {
 	errs       []error
 
 	selected int // индекс в shown, -1 — ничего не выделено
+	hovered  int // строка под указателем или курсором клавиатуры, -1 — нет
 	sortCol  int // индекс в columns
 	sortDesc bool
 }
 
 func newUI(roots []Root) *ui {
 	u := &ui{
-		roots:   roots,
-		search:  widget.NewEntry(),
-		message: widget.NewLabel(""),
-		path:    widget.NewLabel(pathHint),
-		status:  widget.NewLabel(""),
+		roots:    roots,
+		search:   widget.NewEntry(),
+		message:  widget.NewLabel(""),
+		name:     widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		nameLine: widget.NewSeparator(),
+		path:     widget.NewLabel(""),
+		status:   widget.NewLabel(""),
+		problems: widget.NewLabel(""),
 
 		selected: -1,
+		hovered:  -1,
 	}
-	u.search.SetPlaceHolder("Поиск по названию, производителю или формату")
+	u.search.SetPlaceHolder("Поиск плагинов")
+	u.search.Icon = theme.SearchIcon()
 	u.search.OnChanged = func(string) { u.update() }
-	u.switchTheme = widget.NewButtonWithIcon("Сменить тему", theme.ColorPaletteIcon(), u.toggleTheme)
-	u.autoTheme = widget.NewButtonWithIcon("Автотема", theme.ComputerIcon(), func() { u.setTheme(themeAuto) })
 	u.refresh = widget.NewButtonWithIcon("Обновить", theme.ViewRefreshIcon(), u.rescan)
+	u.copyPath = newButton("Скопировать путь", "", theme.ContentCopyIcon(), func() {
+		fyne.CurrentApp().Clipboard().SetContent(u.path.Text)
+	})
+	u.copyPath.Importance = widget.LowImportance
 	u.path.Selectable = true
 	u.path.Wrapping = fyne.TextWrapBreak
-	u.status.Wrapping = fyne.TextWrapWord
+	u.pathRow = container.New(pathLayout{}, u.path, u.copyPath)
+	u.problems.Wrapping = fyne.TextWrapWord
+	u.problems.Hide()
 
-	u.table = &pluginTable{
-		onSecondary: u.showMenu,
-		Length:      func() (int, int) { return len(u.shown), len(columns) },
-		CreateCell: func() fyne.CanvasObject {
-			label := widget.NewLabel("")
-			label.Truncation = fyne.TextTruncateEllipsis
-
-			return label
-		},
-		UpdateCell: u.updateCell,
-	}
-	u.table.ExtendBaseWidget(u.table)
-	u.table.OnSelected = func(id widget.TableCellID) {
-		if id.Row >= 0 && id.Row < len(u.shown) {
-			u.selected = id.Row
-			u.path.SetText(u.shown[id.Row].Path)
-		}
-	}
-	u.table.OnUnselected = func(widget.TableCellID) {
-		u.selected = -1
-		u.path.SetText(pathHint)
-	}
-	u.table.ShowHeaderRow = true
-	u.table.CreateHeader = newHeader
-	u.table.UpdateHeader = u.updateHeader
-
-	for i, c := range columns {
-		u.table.SetColumnWidth(i, c.width)
-	}
+	u.newSwitches()
+	u.newTable()
+	u.showSelected()
 
 	return u
 }
 
-// updateCell показывает значение колонки, неизвестное — прочерком.
-func (u *ui) updateCell(id widget.TableCellID, cell fyne.CanvasObject) {
-	c := columns[id.Col]
-
-	text := c.value(u.shown[id.Row])
-	if text == "" {
-		text = "—"
-	} else if c.show != nil {
-		text = c.show(text)
+// newSwitches создаёт кнопки темы и форматов.
+func (u *ui) newSwitches() {
+	for i, b := range []struct {
+		icon fyne.Resource
+		name string
+	}{
+		{iconSun, "Светлая тема"},
+		{iconMoon, "Тёмная тема"},
+		{theme.ComputerIcon(), "Тема как в macOS"},
+	} {
+		u.themes = append(u.themes, newButton(b.name, "", b.icon, func() { u.setTheme(themeModes[i]) }))
 	}
 
-	if label, ok := cell.(*widget.Label); ok {
-		label.SetText(text)
+	for _, format := range formats {
+		title := cmp.Or(format, "Все форматы")
+		u.formats = append(u.formats, newButton(title, title, nil, func() { u.setFormat(format) }))
+	}
+
+	choose(u.formats, 0)
+}
+
+func (u *ui) newTable() {
+	u.table = &pluginTable{
+		onSecondary: u.showMenu,
+		onHover:     u.hover,
+
+		Length:        func() (int, int) { return len(u.shown), len(columns) },
+		CreateCell:    newCell,
+		UpdateCell:    u.updateCell,
+		ShowHeaderRow: true,
+		CreateHeader:  newHeader,
+		UpdateHeader:  u.updateHeader,
+		// Вместе с линиями таблица скрывает и своё выделение одной ячейки.
+		HideSeparators: true,
+		OnHighlighted:  func(id widget.TableCellID) { u.hover(id.Row) },
+	}
+	u.table.ExtendBaseWidget(u.table)
+	u.table.OnSelected = func(id widget.TableCellID) {
+		if id.Row >= 0 && id.Row < len(u.shown) {
+			u.selected, u.hovered = id.Row, id.Row
+			u.showSelected()
+		}
+	}
+	u.table.OnUnselected = func(widget.TableCellID) {
+		u.selected = -1
+		u.showSelected()
+	}
+
+	for i, c := range columns {
+		u.table.SetColumnWidth(i, c.width)
 	}
 }
 
-// updateHeader показывает название колонки и направление сортировки.
-func (u *ui) updateHeader(id widget.TableCellID, cell fyne.CanvasObject) {
-	h, ok := cell.(*header)
+// showSelected показывает выделенную строку в таблице и сведения о ней под таблицей.
+func (u *ui) showSelected() {
+	u.path.TextStyle.Monospace = u.selected >= 0
+
+	if u.selected >= 0 {
+		u.name.SetText(u.shown[u.selected].Name)
+		u.path.SetText(u.shown[u.selected].Path)
+		u.name.Show()
+		u.nameLine.Show()
+		u.copyPath.Show()
+	} else {
+		u.path.SetText(pathHint)
+		u.name.Hide()
+		u.nameLine.Hide()
+		u.copyPath.Hide()
+	}
+
+	u.pathRow.Refresh() // ширина пути и место кнопки зависят от текста
+	u.table.Refresh()
+}
+
+// hover подсвечивает строку, -1 убирает подсветку.
+func (u *ui) hover(row int) {
+	if row != u.hovered {
+		u.hovered = row
+		u.table.Refresh()
+	}
+}
+
+// updateCell показывает значение колонки, неизвестное — прочерком.
+func (u *ui) updateCell(id widget.TableCellID, object fyne.CanvasObject) {
+	c, ok := object.(*cell)
 	if !ok {
 		return
 	}
 
-	h.Text = columns[id.Col].title
+	col := columns[id.Col]
 
-	h.Icon = nil
+	text := col.value(u.shown[id.Row])
+	if text == "" {
+		text = "—"
+	} else if col.show != nil {
+		text = col.show(text)
+	}
+
+	c.label.Text = text
+	c.label.TextStyle.Monospace = col.mono
+	c.tag = col.tag
+	c.selected = id.Row == u.selected
+	c.hover = id.Row == u.hovered
+	c.Refresh()
+}
+
+// updateHeader показывает название колонки и направление сортировки.
+func (u *ui) updateHeader(id widget.TableCellID, object fyne.CanvasObject) {
+	h, ok := object.(*header)
+	if !ok {
+		return
+	}
+
+	h.button.Text = columns[id.Col].title
+
+	h.button.Icon = nil
 	if id.Col == u.sortCol {
-		h.Icon = theme.MenuDropUpIcon()
+		h.button.Icon = theme.MenuDropUpIcon()
 		if u.sortDesc {
-			h.Icon = theme.MenuDropDownIcon()
+			h.button.Icon = theme.MenuDropDownIcon()
 		}
 	}
 
-	h.OnTapped = func() { u.sort(id.Col) }
+	h.button.OnTapped = func() { u.sort(id.Col) }
 	h.Refresh()
 }
 
-func (u *ui) content() fyne.CanvasObject {
+// content собирает окно. onPress вызывается при нажатии на шапку.
+func (u *ui) content(onPress func()) fyne.CanvasObject {
+	title := widget.NewLabelWithStyle(appName, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	title.SizeName = theme.SizeNameSubHeadingText
+	logo := widget.NewIcon(theme.NewColoredResource(iconPlug, colorLogo))
+	bar := newTitleBar(container.New(layout.NewCustomPaddedLayout(0, 0, windowButtonsWidth, 12), container.NewHBox(
+		container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(26), logo)), title,
+		layout.NewSpacer(), container.New(layout.NewCustomPaddedLayout(3, 3, 0, 0), newSwitch(u.themes)),
+	)), onPress)
+
+	tools := container.New(layout.NewCustomPaddedLayout(10, 10, 16, 16), container.NewBorder(nil, nil, nil,
+		container.New(layout.NewCustomPaddedHBoxLayout(12),
+			widget.NewSeparator(), newSwitch(u.formats), widget.NewSeparator(), u.refresh),
+		u.search,
+	))
+
+	footer := container.New(layout.NewCustomPaddedLayout(6, 6, 8, 8), container.NewVBox(
+		container.NewBorder(nil, nil, container.NewHBox(u.name, u.nameLine), u.status, u.pathRow),
+		u.problems,
+	))
+
 	return container.NewBorder(
-		container.NewBorder(nil, nil, nil, container.NewHBox(u.switchTheme, u.autoTheme, u.refresh), u.search),
-		container.NewVBox(u.path, u.status), nil, nil,
+		container.NewVBox(bar, tools), container.NewVBox(widget.NewSeparator(), footer), nil, nil,
 		container.NewStack(u.table, container.NewCenter(u.message)),
 	)
 }
 
 // setTheme применяет и сохраняет режим темы.
 func (u *ui) setTheme(mode string) {
-	t := theme.DefaultTheme() // следует за оформлением macOS
-	u.autoTheme.Importance = widget.MediumImportance
-
-	switch mode {
-	case themeLight:
-		t = variantTheme{Theme: t, variant: theme.VariantLight}
-	case themeDark:
-		t = variantTheme{Theme: t, variant: theme.VariantDark}
-	default:
+	if !slices.Contains(themeModes, mode) {
 		mode = themeAuto
-		u.autoTheme.Importance = widget.HighImportance
 	}
 
-	u.themeMode = mode
 	fyne.CurrentApp().Preferences().SetString(themeKey, mode)
-	fyne.CurrentApp().Settings().SetTheme(t)
-	u.autoTheme.Refresh()
+	fyne.CurrentApp().Settings().SetTheme(newTheme(mode))
+	choose(u.themes, slices.Index(themeModes, mode))
 }
 
-// toggleTheme заменяет видимую тему на противоположную.
-func (u *ui) toggleTheme() {
-	light := u.themeMode == themeLight
-	if u.themeMode == themeAuto {
-		light = fyne.CurrentApp().Settings().ThemeVariant() == theme.VariantLight
-	}
-
-	if light {
-		u.setTheme(themeDark)
-	} else {
-		u.setTheme(themeLight)
-	}
+// setFormat оставляет в таблице плагины одного формата, пустой — всех.
+func (u *ui) setFormat(format string) {
+	u.format = format
+	choose(u.formats, slices.Index(formats, format))
+	u.update()
 }
 
 // showMenu выделяет строку под указателем и открывает её контекстное меню.
@@ -271,7 +324,7 @@ func (u *ui) openDir(dir string) {
 	u.updateStatus() // убирает ошибку прошлого открытия
 
 	if err != nil {
-		u.status.SetText(fmt.Sprintf("%s\nНе удалось открыть папку %s: %v", u.status.Text, dir, err))
+		u.showProblems(append(slices.Clone(u.errs), fmt.Errorf("не удалось открыть папку %s: %w", dir, err)))
 	}
 }
 
@@ -298,9 +351,9 @@ func (u *ui) sort(col int) {
 	u.update()
 }
 
-// update применяет поисковый запрос и сортировку к последнему результату сканирования.
+// update применяет поисковый запрос, формат и сортировку к последнему результату сканирования.
 func (u *ui) update() {
-	u.shown = filter(u.all, u.search.Text)
+	u.shown = filter(u.all, u.search.Text, u.format)
 	c := columns[u.sortCol]
 	sortBy(u.shown, c.value, c.compare, u.sortDesc)
 	u.table.UnselectAll()
@@ -329,25 +382,42 @@ func (u *ui) update() {
 func (u *ui) updateStatus() {
 	if u.refresh.Disabled() {
 		u.status.SetText("Сканирование…")
+		u.showProblems(nil)
+
 		return
 	}
 
-	status := fmt.Sprintf("Плагинов: %d", len(u.shown))
-	if err := errors.Join(u.errs...); err != nil {
-		status += "\n" + err.Error()
+	u.status.SetText(formatCount(len(u.shown)))
+	u.showProblems(u.errs)
+}
+
+func (u *ui) showProblems(errs []error) {
+	err := errors.Join(errs...)
+	if err == nil {
+		u.problems.SetText("")
+		u.problems.Hide()
+
+		return
 	}
 
-	u.status.SetText(status)
+	u.problems.SetText(err.Error())
+	u.problems.Show()
 }
 
 func main() {
 	a := app.NewWithID("local.plugin-manager")
-	w := a.NewWindow("Музыкальные плагины")
+	w := a.NewWindow(appName)
+	mode := a.Preferences().String(themeKey)
+	// До создания виджетов: пока окно не показано, смена темы их не перекрашивает.
+	a.Settings().SetTheme(newTheme(mode))
+
 	u := newUI(defaultRoots())
-	u.setTheme(a.Preferences().String(themeKey))
-	w.SetContent(u.content())
-	w.Resize(fyne.NewSize(1100, 700))
+	u.setTheme(mode)
+	w.SetPadded(false)
+	w.SetContent(u.content(func() { dragWindow(w) }))
+	w.Resize(fyne.NewSize(1180, 700))
 	w.Canvas().Focus(u.search)
+	a.Lifecycle().SetOnStarted(func() { unifyTitleBar(w) })
 	u.rescan()
 	w.ShowAndRun()
 }
