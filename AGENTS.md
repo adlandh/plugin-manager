@@ -12,6 +12,7 @@ Requires Go 1.27.5+ and Xcode Command Line Tools (Fyne uses cgo, so the first bu
 go run .
 make build                       # ./plugin-manager, gitignored
 make build-app                   # ./Plugin Manager.app, gitignored
+make install                     # build-app, then writes to /Applications; INSTALL_DIR=<dir> overrides
 make test                        # go test -race ./...
 make test-coverage
 make lint                        # golangci-lint v2, must report 0 issues
