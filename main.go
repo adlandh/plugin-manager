@@ -4,6 +4,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net/url"
+	"path/filepath"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -48,11 +50,24 @@ func (h *header) Cursor() desktop.Cursor {
 	return desktop.DefaultCursor
 }
 
+// pluginTable — таблица, которая сообщает о правом клике. Ячейкам этот метод
+// добавлять нельзя: они перехватят и левый клик, и строки перестанут выделяться.
+type pluginTable struct {
+	onSecondary func(*fyne.PointEvent)
+
+	widget.Table
+}
+
+// TappedSecondary реализует fyne.SecondaryTappable.
+func (t *pluginTable) TappedSecondary(e *fyne.PointEvent) {
+	t.onSecondary(e)
+}
+
 // ui хранит состояние окна. Поля меняются только в потоке Fyne.
 type ui struct {
 	search  *widget.Entry
 	refresh *widget.Button
-	table   *widget.Table
+	table   *pluginTable
 	message *widget.Label
 	path    *widget.Label // полный путь выбранной строки, его можно выделить
 	status  *widget.Label
@@ -62,6 +77,7 @@ type ui struct {
 	all, shown []Plugin
 	errs       []error
 
+	selected int // индекс в shown, -1 — ничего не выделено
 	sortCol  int // индекс в columns
 	sortDesc bool
 }
@@ -73,6 +89,8 @@ func newUI(roots []Root) *ui {
 		message: widget.NewLabel(""),
 		path:    widget.NewLabel(pathHint),
 		status:  widget.NewLabel(""),
+
+		selected: -1,
 	}
 	u.search.SetPlaceHolder("Поиск по названию, производителю или формату")
 	u.search.OnChanged = func(string) { u.update() }
@@ -81,15 +99,16 @@ func newUI(roots []Root) *ui {
 	u.path.Wrapping = fyne.TextWrapBreak
 	u.status.Wrapping = fyne.TextWrapWord
 
-	u.table = widget.NewTable(
-		func() (int, int) { return len(u.shown), len(columns) },
-		func() fyne.CanvasObject {
+	u.table = &pluginTable{
+		onSecondary: u.showMenu,
+		Length:      func() (int, int) { return len(u.shown), len(columns) },
+		CreateCell: func() fyne.CanvasObject {
 			label := widget.NewLabel("")
 			label.Truncation = fyne.TextTruncateEllipsis
 
 			return label
 		},
-		func(id widget.TableCellID, cell fyne.CanvasObject) {
+		UpdateCell: func(id widget.TableCellID, cell fyne.CanvasObject) {
 			text := columns[id.Col].value(u.shown[id.Row])
 			if text == "" {
 				text = "—"
@@ -99,11 +118,17 @@ func newUI(roots []Root) *ui {
 				label.SetText(text)
 			}
 		},
-	)
+	}
+	u.table.ExtendBaseWidget(u.table)
 	u.table.OnSelected = func(id widget.TableCellID) {
 		if id.Row >= 0 && id.Row < len(u.shown) {
+			u.selected = id.Row
 			u.path.SetText(u.shown[id.Row].Path)
 		}
+	}
+	u.table.OnUnselected = func(widget.TableCellID) {
+		u.selected = -1
+		u.path.SetText(pathHint)
 	}
 	u.table.ShowHeaderRow = true
 	u.table.CreateHeader = newHeader
@@ -145,11 +170,41 @@ func (u *ui) content() fyne.CanvasObject {
 	)
 }
 
+// showMenu выделяет строку под указателем и открывает её контекстное меню.
+func (u *ui) showMenu(e *fyne.PointEvent) {
+	// Строку по координатам умеет находить только сама таблица. Выделение снимается
+	// заранее: на уже выделенную ячейку она не откликается.
+	u.table.UnselectAll()
+	u.table.Tapped(e)
+
+	if u.selected < 0 {
+		return // заголовок, промежуток или пустое место
+	}
+
+	// Папка запоминается сразу: пока меню открыто, сканирование может заменить строки.
+	dir := filepath.Dir(u.shown[u.selected].Path)
+	menu := fyne.NewMenu("",
+		fyne.NewMenuItem("Открыть в Finder", func() { u.openDir(dir) }),
+		fyne.NewMenuItem("Скопировать путь к папке", func() { fyne.CurrentApp().Clipboard().SetContent(dir) }),
+	)
+	widget.ShowPopUpMenuAtPosition(menu, fyne.CurrentApp().Driver().CanvasForObject(u.table), e.AbsolutePosition)
+}
+
+func (u *ui) openDir(dir string) {
+	err := fyne.CurrentApp().OpenURL(&url.URL{Scheme: "file", Path: dir})
+
+	u.updateStatus() // убирает ошибку прошлого открытия
+
+	if err != nil {
+		u.status.SetText(fmt.Sprintf("%s\nНе удалось открыть папку %s: %v", u.status.Text, dir, err))
+	}
+}
+
 // rescan сканирует папки в фоне. Вызывать из потока Fyne.
 func (u *ui) rescan() {
 	u.refresh.Disable()
+	u.updateStatus()
 
-	u.status.SetText("Сканирование…")
 	go func() {
 		plugins, errs := scan(u.roots)
 
@@ -174,7 +229,6 @@ func (u *ui) update() {
 	c := columns[u.sortCol]
 	sortBy(u.shown, c.value, c.compare, u.sortDesc)
 	u.table.UnselectAll()
-	u.path.SetText(pathHint)
 	u.table.Refresh()
 	u.table.ScrollToTop()
 	// Fyne 2.8.5: ScrollToTop меняет смещение, но не сдвигает строки до смены размера.
@@ -182,9 +236,8 @@ func (u *ui) update() {
 	u.table.Resize(size.AddWidthHeight(0, 1))
 	u.table.Resize(size)
 
-	scanning := u.refresh.Disabled()
 	switch {
-	case len(u.all) == 0 && scanning:
+	case len(u.all) == 0 && u.refresh.Disabled():
 		u.message.SetText("") // результата ещё нет
 	case len(u.all) == 0:
 		u.message.SetText("Плагины не найдены")
@@ -194,8 +247,14 @@ func (u *ui) update() {
 		u.message.SetText("")
 	}
 
-	if scanning {
-		return // строку состояния обновит завершившееся сканирование
+	u.updateStatus()
+}
+
+// updateStatus показывает ход сканирования либо его итог: число плагинов и ошибки.
+func (u *ui) updateStatus() {
+	if u.refresh.Disabled() {
+		u.status.SetText("Сканирование…")
+		return
 	}
 
 	status := fmt.Sprintf("Плагинов: %d", len(u.shown))
