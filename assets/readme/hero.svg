@@ -40,19 +40,20 @@
       <text x="270" y="133">Производитель</text>
       <text x="484" y="133">Формат</text>
       <text x="602" y="133">Версия</text>
-      <text x="718" y="133">Путь</text>
+      <text x="718" y="133">Размер</text>
+      <text x="836" y="133">Путь</text>
     </g>
 
     <rect id="selection" y="232" width="258" height="42" fill="#1F55D6" fill-opacity=".2"/>
 
-    <path id="grid" d="M0 148H1088M0 190H1088M0 232H1088M0 274H1088M0 316H1088M0 358H1088M258 104V358M472 104V358M590 104V358M706 104V358" stroke="#E3E3E3" fill="none"/>
+    <path id="grid" d="M0 148H1088M0 190H1088M0 232H1088M0 274H1088M0 316H1088M0 358H1088M258 104V358M472 104V358M590 104V358M706 104V358M824 104V358" stroke="#E3E3E3" fill="none"/>
 
     <g id="rows">
-      <text y="176"><tspan x="20">Amber Delay</tspan><tspan x="270">Northlamp</tspan><tspan x="484">AU</tspan><tspan x="602">2.1.0</tspan><tspan x="718">/Library/Audio/Plug-Ins/Compo…</tspan></text>
-      <text y="218"><tspan x="20">Amber Delay</tspan><tspan x="270">northlamp</tspan><tspan x="484">VST3</tspan><tspan x="602">2.1.0</tspan><tspan x="718">/Library/Audio/Plug-Ins/VST3/A…</tspan></text>
-      <text y="260"><tspan x="20">Basalt Comp</tspan><tspan x="270">oakfold</tspan><tspan x="484">CLAP</tspan><tspan x="602">1.4.2</tspan><tspan x="718">/Users/me/Library/Audio/Plug-I…</tspan></text>
-      <text y="302"><tspan x="20">Cinder EQ</tspan><tspan x="270">oakfold</tspan><tspan x="484">AAX</tspan><tspan x="602">3.0</tspan><tspan x="718">/Library/Application Support/Av…</tspan></text>
-      <text y="344"><tspan x="20">Drift Chorus</tspan><tspan x="270">—</tspan><tspan x="484">VST</tspan><tspan x="602">—</tspan><tspan x="718">/Library/Audio/Plug-Ins/VST/Dri…</tspan></text>
+      <text y="176"><tspan x="20">Amber Delay</tspan><tspan x="270">Northlamp</tspan><tspan x="484">AU</tspan><tspan x="602">2.1.0</tspan><tspan x="718">43,9 МБ</tspan><tspan x="836">/Library/Audio/Plug-I…</tspan></text>
+      <text y="218"><tspan x="20">Amber Delay</tspan><tspan x="270">northlamp</tspan><tspan x="484">VST3</tspan><tspan x="602">2.1.0</tspan><tspan x="718">38,2 МБ</tspan><tspan x="836">/Library/Audio/Plug-I…</tspan></text>
+      <text y="260"><tspan x="20">Basalt Comp</tspan><tspan x="270">oakfold</tspan><tspan x="484">CLAP</tspan><tspan x="602">1.4.2</tspan><tspan x="718">7,5 МБ</tspan><tspan x="836">/Users/me/Library/A…</tspan></text>
+      <text y="302"><tspan x="20">Cinder EQ</tspan><tspan x="270">oakfold</tspan><tspan x="484">AAX</tspan><tspan x="602">3.0</tspan><tspan x="718">112,4 МБ</tspan><tspan x="836">/Library/Application…</tspan></text>
+      <text y="344"><tspan x="20">Drift Chorus</tspan><tspan x="270">—</tspan><tspan x="484">VST</tspan><tspan x="602">—</tspan><tspan x="718">960,0 КБ</tspan><tspan x="836">/Library/Audio/Plug-I…</tspan></text>
     </g>
 
     <g id="footer">

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/text/collate"
@@ -16,9 +17,11 @@ import (
 	"howett.net/plist"
 )
 
-// Plugin — одна строка списка. Пустые Vendor и Version означают «неизвестно».
+// Plugin — одна строка списка. Пустые Vendor, Version и Size означают «неизвестно».
 type Plugin struct {
 	Name, Vendor, Format, Version, Path string
+
+	Size string // число байтов
 }
 
 // Root — папка, в которой ищутся плагины одного формата.
@@ -106,7 +109,15 @@ func scanRoot(root Root) ([]Plugin, []error) {
 			return nil
 		}
 
-		plugins = append(plugins, readBundle(path, root.Format)...)
+		size, err := bundleSize(path)
+		if err != nil {
+			errs = append(errs, err)
+		}
+
+		for _, p := range readBundle(path, root.Format) {
+			p.Size = size
+			plugins = append(plugins, p)
+		}
 
 		if !d.IsDir() {
 			return nil // SkipDir для ссылки пропустил бы соседние плагины
@@ -139,6 +150,38 @@ func isBundle(path string, d fs.DirEntry, ext string) (bool, error) {
 	}
 
 	return target.IsDir(), nil
+}
+
+// bundleSize складывает размеры файлов внутри плагина, ссылки в нём не раскрывает.
+// Если прочитать удалось не всё, размер пустой: частичная сумма выглядела бы как настоящая.
+func bundleSize(path string) (string, error) {
+	// WalkDir не раскрывает ссылку, если корень сам является ссылкой.
+	dir, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", fmt.Errorf("нет доступа к %s: %w", path, err)
+	}
+
+	var total int64
+
+	err = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+
+		info, err := d.Info()
+		if err != nil {
+			return fmt.Errorf("размер файла: %w", err)
+		}
+
+		total += info.Size()
+
+		return nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("нет доступа к %s: %w", path, err) // err называет сам файл
+	}
+
+	return strconv.FormatInt(total, 10), nil
 }
 
 // readBundle читает Info.plist плагина. Файл AU может объявлять несколько
@@ -197,6 +240,28 @@ func str(m map[string]any, key string) string {
 	return strings.TrimSpace(s)
 }
 
+// formatSize переводит число байтов в десятичные единицы: 7480000 → «7,5 МБ».
+func formatSize(size string) string {
+	n, err := strconv.ParseFloat(size, 64)
+	if err != nil || n < 1000 {
+		return size + " Б"
+	}
+
+	n /= 1000
+	unit := "КБ"
+
+	for _, next := range []string{"МБ", "ГБ"} {
+		if n < 999.95 { // от 999,95 округление дало бы 1000,0
+			break
+		}
+
+		n /= 1000
+		unit = next
+	}
+
+	return strings.Replace(fmt.Sprintf("%.1f %s", n, unit), ".", ",", 1)
+}
+
 // filter оставляет плагины, у которых название, производитель или формат
 // содержит query без учёта регистра.
 func filter(plugins []Plugin, query string) []Plugin {
@@ -241,5 +306,6 @@ func compareText(a, b string) int {
 }
 
 // compareVersion сравнивает числа внутри строк как числа: 9.0 < 10.0.
+// Подходит и для размеров.
 // Collator хранит буферы, поэтому вызывать только из потока Fyne.
 var compareVersion = collate.New(language.Und, collate.Numeric, collate.IgnoreCase).CompareString
