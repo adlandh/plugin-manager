@@ -43,8 +43,6 @@ make install
 make install INSTALL_DIR="$HOME/Applications"
 ```
 
-Если установка завершилась ошибкой `a sealed resource is missing or invalid`, перенесите старое приложение в Корзину и повторите команду.
-
 `make build-app` только собирает `Plugin Manager.app` в папке проекта.
 
 `Plugin Manager.app` подписано локально и предназначено для компьютера, на котором собрано: для других компьютеров нужны сертификат разработчика и нотаризация.
