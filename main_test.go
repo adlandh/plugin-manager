@@ -229,6 +229,125 @@ func TestContextMenu(t *testing.T) {
 	}
 }
 
+// themeApp подменяет оформление macOS.
+type themeApp struct {
+	fyne.App
+
+	settings *systemSettings
+}
+
+type systemSettings struct {
+	fyne.Settings
+
+	variant fyne.ThemeVariant
+}
+
+func (a *themeApp) Settings() fyne.Settings {
+	return a.settings
+}
+
+func (s *systemSettings) ThemeVariant() fyne.ThemeVariant {
+	return s.variant
+}
+
+func newThemeApp(t *testing.T) *themeApp {
+	t.Helper()
+	a := test.NewTempApp(t)
+	system := &themeApp{App: a, settings: &systemSettings{Settings: a.Settings(), variant: theme.VariantDark}}
+	fyne.SetCurrentApp(system)
+	return system
+}
+
+// checkTheme проверяет видимую тему, сохранённый режим и выделение кнопки «Автотема».
+func checkTheme(t *testing.T, u *ui, step string, visible fyne.ThemeVariant, mode string) {
+	t.Helper()
+	want := theme.DefaultTheme().Color(theme.ColorNameBackground, visible)
+	if got := theme.Color(theme.ColorNameBackground); got != want {
+		t.Errorf("%s: цвет фона %v, want %v", step, got, want)
+	}
+	if got := fyne.CurrentApp().Preferences().String(themeKey); got != mode {
+		t.Errorf("%s: сохранён режим %q, want %q", step, got, mode)
+	}
+	if got := u.autoTheme.Importance == widget.HighImportance; got != (mode == themeAuto) {
+		t.Errorf("%s: «Автотема» выделена = %v", step, got)
+	}
+}
+
+// Режим, сохранённый прошлым запуском.
+func TestSetTheme(t *testing.T) {
+	a := newThemeApp(t)
+	u := newUI(nil)
+
+	for _, system := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
+		a.settings.variant = system
+		for _, tt := range []struct {
+			saved, mode string
+			visible     fyne.ThemeVariant
+		}{
+			{themeLight, themeLight, theme.VariantLight},
+			{themeDark, themeDark, theme.VariantDark},
+			{themeAuto, themeAuto, system},
+			{"неизвестно", themeAuto, system},
+		} {
+			u.setTheme(tt.saved)
+			checkTheme(t, u, fmt.Sprintf("система %d, сохранено %q", system, tt.saved), tt.visible, tt.mode)
+		}
+	}
+}
+
+func TestThemeButtons(t *testing.T) {
+	a := newThemeApp(t)
+	u := newUI(nil)
+	u.setTheme(themeAuto)
+	checkTheme(t, u, "запуск", theme.VariantDark, themeAuto)
+
+	test.Tap(u.switchTheme)
+	checkTheme(t, u, "смена в автоматическом режиме", theme.VariantLight, themeLight)
+	test.Tap(u.switchTheme)
+	checkTheme(t, u, "возврат", theme.VariantDark, themeDark)
+
+	a.settings.variant = theme.VariantLight
+	checkTheme(t, u, "система изменилась при ручной теме", theme.VariantDark, themeDark)
+	test.Tap(u.autoTheme)
+	checkTheme(t, u, "автоматический режим", theme.VariantLight, themeAuto)
+	test.Tap(u.autoTheme)
+	checkTheme(t, u, "повторное нажатие", theme.VariantLight, themeAuto)
+
+	a.settings.variant = theme.VariantDark
+	checkTheme(t, u, "система изменилась в автоматическом режиме", theme.VariantDark, themeAuto)
+}
+
+func TestThemeKeepsList(t *testing.T) {
+	newThemeApp(t)
+	u := newUI(nil)
+	w := test.NewTempWindow(t, u.content())
+	w.Resize(fyne.NewSize(1100, 400))
+	u.all = []Plugin{{Name: "Alpha", Path: "/a.vst3"}, {Name: "Alpine", Path: "/b.vst3"}, {Name: "Beta", Path: "/c.vst3"}}
+	u.search.SetText("alp")
+	u.sort(0) // по убыванию
+	u.table.Select(widget.TableCellID{Row: 1})
+
+	check := func(status string) {
+		t.Helper()
+		if u.search.Text != "alp" || names(u.shown) != "Alpine Alpha" || u.selected != 1 ||
+			u.path.Text != "/a.vst3" || u.status.Text != status {
+			t.Errorf("запрос %q, строки %q, selected = %d, path = %q, status = %q",
+				u.search.Text, names(u.shown), u.selected, u.path.Text, u.status.Text)
+		}
+	}
+
+	test.Tap(u.switchTheme)
+	check("Плагинов: 2")
+	test.Tap(u.autoTheme)
+	check("Плагинов: 2")
+
+	u.refresh.Disable()
+	u.updateStatus()
+	test.Tap(u.switchTheme)
+	checkTheme(t, u, "во время сканирования", theme.VariantLight, themeLight)
+	check("Сканирование…")
+}
+
 func TestSortByHeader(t *testing.T) {
 	test.NewTempApp(t)
 	u := newUI(nil)

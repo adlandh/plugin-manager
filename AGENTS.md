@@ -2,7 +2,7 @@
 
 This file provides guidance to AI coding agents when working with code in this repository.
 
-A macOS desktop app (Go + Fyne) that lists installed audio plugins (AU, VST, VST3, CLAP, AAX). It only reads files: it never loads or runs plugin code.
+A macOS desktop app (Go + Fyne) that lists installed audio plugins (AU, VST, VST3, CLAP, AAX). It only reads plugin files: it never loads or runs plugin code. The only thing it writes is its own Fyne preferences.
 
 ## Commands
 
@@ -58,6 +58,8 @@ Things that span both files:
 - **Right click** is handled by `pluginTable`, not by the cells: Fyne sends every click to the deepest object that implements any tap interface, so a cell with `TappedSecondary` would swallow left clicks and break row selection.
 - **Columns** are defined once in the `columns` slice (title, width, value, comparator, optional `show`). Sorting uses `value`; `show` only changes how a known value looks in the cell.
 
+- **Theme.** `setTheme()` is the only place that applies, saves and highlights the mode: `"light"`, `"dark"` or `""` (automatic, also used for any unknown value). It is stored in Fyne `Preferences` under the `theme` key. Manual modes wrap the default theme in `variantTheme`; in automatic mode Fyne itself follows macOS. `main` applies the saved mode, not `newUI`: otherwise UI tests would lose Fyne's test theme.
+
 Scanning rules that are easy to break:
 
 - An error in one folder is collected and shown in the status line, never aborts the walk. A missing root is not an error.
@@ -70,7 +72,7 @@ UI tests use Fyne's headless `test` package (`test.NewTempApp`), so they need no
 
 ## Specs
 
-`openspec/specs/` describes the required behaviour (`plugin-inventory`: the plugin list, `app-bundle`: the app icon); update it when behaviour changes. Artifacts are written in Russian, but structural headings and SHALL/MUST stay in English (`openspec/config.yaml`). `openspec/changes` is gitignored, so in-progress changes exist only locally.
+`openspec/specs/` describes the required behaviour (`plugin-inventory`: the plugin list, `app-bundle`: the app icon, `app-theme`: the light, dark and automatic theme); update it when behaviour changes. Artifacts are written in Russian, but structural headings and SHALL/MUST stay in English (`openspec/config.yaml`). `openspec/changes` is gitignored, so in-progress changes exist only locally.
 
 ## Linear
 

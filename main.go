@@ -4,6 +4,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"image/color"
 	"net/url"
 	"path/filepath"
 
@@ -34,6 +35,27 @@ var columns = []struct {
 }
 
 const pathHint = "Выберите строку, чтобы увидеть полный путь"
+
+// Режимы темы. Любое другое значение означает автоматический режим: тему задаёт macOS.
+const (
+	themeAuto  = ""
+	themeLight = "light"
+	themeDark  = "dark"
+
+	themeKey = "theme" // ключ в настройках приложения
+)
+
+// variantTheme — тема, которая не зависит от оформления macOS.
+type variantTheme struct {
+	fyne.Theme
+
+	variant fyne.ThemeVariant
+}
+
+// Color реализует fyne.Theme.
+func (t variantTheme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
+	return t.Theme.Color(name, t.variant)
+}
 
 // header — заголовок колонки, по нажатию сортирует таблицу.
 type header struct {
@@ -70,12 +92,16 @@ func (t *pluginTable) TappedSecondary(e *fyne.PointEvent) {
 
 // ui хранит состояние окна. Поля меняются только в потоке Fyne.
 type ui struct {
-	search  *widget.Entry
-	refresh *widget.Button
-	table   *pluginTable
-	message *widget.Label
-	path    *widget.Label // полный путь выбранной строки, его можно выделить
-	status  *widget.Label
+	search      *widget.Entry
+	switchTheme *widget.Button
+	autoTheme   *widget.Button // выделена в автоматическом режиме
+	refresh     *widget.Button
+	table       *pluginTable
+	message     *widget.Label
+	path        *widget.Label // полный путь выбранной строки, его можно выделить
+	status      *widget.Label
+
+	themeMode string // themeAuto, themeLight или themeDark
 
 	roots []Root
 
@@ -99,6 +125,8 @@ func newUI(roots []Root) *ui {
 	}
 	u.search.SetPlaceHolder("Поиск по названию, производителю или формату")
 	u.search.OnChanged = func(string) { u.update() }
+	u.switchTheme = widget.NewButtonWithIcon("Сменить тему", theme.ColorPaletteIcon(), u.toggleTheme)
+	u.autoTheme = widget.NewButtonWithIcon("Автотема", theme.ComputerIcon(), func() { u.setTheme(themeAuto) })
 	u.refresh = widget.NewButtonWithIcon("Обновить", theme.ViewRefreshIcon(), u.rescan)
 	u.path.Selectable = true
 	u.path.Wrapping = fyne.TextWrapBreak
@@ -113,20 +141,7 @@ func newUI(roots []Root) *ui {
 
 			return label
 		},
-		UpdateCell: func(id widget.TableCellID, cell fyne.CanvasObject) {
-			c := columns[id.Col]
-
-			text := c.value(u.shown[id.Row])
-			if text == "" {
-				text = "—"
-			} else if c.show != nil {
-				text = c.show(text)
-			}
-
-			if label, ok := cell.(*widget.Label); ok {
-				label.SetText(text)
-			}
-		},
+		UpdateCell: u.updateCell,
 	}
 	u.table.ExtendBaseWidget(u.table)
 	u.table.OnSelected = func(id widget.TableCellID) {
@@ -148,6 +163,22 @@ func newUI(roots []Root) *ui {
 	}
 
 	return u
+}
+
+// updateCell показывает значение колонки, неизвестное — прочерком.
+func (u *ui) updateCell(id widget.TableCellID, cell fyne.CanvasObject) {
+	c := columns[id.Col]
+
+	text := c.value(u.shown[id.Row])
+	if text == "" {
+		text = "—"
+	} else if c.show != nil {
+		text = c.show(text)
+	}
+
+	if label, ok := cell.(*widget.Label); ok {
+		label.SetText(text)
+	}
 }
 
 // updateHeader показывает название колонки и направление сортировки.
@@ -173,10 +204,45 @@ func (u *ui) updateHeader(id widget.TableCellID, cell fyne.CanvasObject) {
 
 func (u *ui) content() fyne.CanvasObject {
 	return container.NewBorder(
-		container.NewBorder(nil, nil, nil, u.refresh, u.search),
+		container.NewBorder(nil, nil, nil, container.NewHBox(u.switchTheme, u.autoTheme, u.refresh), u.search),
 		container.NewVBox(u.path, u.status), nil, nil,
 		container.NewStack(u.table, container.NewCenter(u.message)),
 	)
+}
+
+// setTheme применяет и сохраняет режим темы.
+func (u *ui) setTheme(mode string) {
+	t := theme.DefaultTheme() // следует за оформлением macOS
+	u.autoTheme.Importance = widget.MediumImportance
+
+	switch mode {
+	case themeLight:
+		t = variantTheme{Theme: t, variant: theme.VariantLight}
+	case themeDark:
+		t = variantTheme{Theme: t, variant: theme.VariantDark}
+	default:
+		mode = themeAuto
+		u.autoTheme.Importance = widget.HighImportance
+	}
+
+	u.themeMode = mode
+	fyne.CurrentApp().Preferences().SetString(themeKey, mode)
+	fyne.CurrentApp().Settings().SetTheme(t)
+	u.autoTheme.Refresh()
+}
+
+// toggleTheme заменяет видимую тему на противоположную.
+func (u *ui) toggleTheme() {
+	light := u.themeMode == themeLight
+	if u.themeMode == themeAuto {
+		light = fyne.CurrentApp().Settings().ThemeVariant() == theme.VariantLight
+	}
+
+	if light {
+		u.setTheme(themeDark)
+	} else {
+		u.setTheme(themeLight)
+	}
 }
 
 // showMenu выделяет строку под указателем и открывает её контекстное меню.
@@ -278,6 +344,7 @@ func main() {
 	a := app.NewWithID("local.plugin-manager")
 	w := a.NewWindow("Музыкальные плагины")
 	u := newUI(defaultRoots())
+	u.setTheme(a.Preferences().String(themeKey))
 	w.SetContent(u.content())
 	w.Resize(fyne.NewSize(1100, 700))
 	w.Canvas().Focus(u.search)

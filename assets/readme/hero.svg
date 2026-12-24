@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
   <title id="title">Музыкальные плагины вашего Mac в одной таблице</title>
-  <desc id="desc">Рисунок окна Plugin Manager: поиск, таблица плагинов форматов AU, VST3, CLAP, AAX и VST, отсортированная по названию, и полный путь выбранной строки. Данные условные.</desc>
+  <desc id="desc">Рисунок окна Plugin Manager: поиск, кнопки темы и обновления, таблица плагинов форматов AU, VST3, CLAP, AAX и VST, отсортированная по названию, и полный путь выбранной строки. Данные условные.</desc>
   <defs>
     <clipPath id="window-clip"><rect width="1088" height="440" rx="14"/></clipPath>
   </defs>
@@ -28,8 +28,12 @@
     </g>
 
     <g id="search">
-      <rect x="12" y="50" width="904" height="44" rx="6" fill="#F3F3F3" stroke="#DADADA"/>
+      <rect x="12" y="50" width="582" height="44" rx="6" fill="#F3F3F3" stroke="#DADADA"/>
       <text x="26" y="79" fill="#6B6B6B">Поиск по названию, производителю или формату</text>
+      <rect x="606" y="50" width="172" height="44" rx="6" fill="#EFEFEF"/>
+      <text x="692" y="79" text-anchor="middle">Сменить тему</text>
+      <rect x="790" y="50" width="126" height="44" rx="6" fill="#1F55D6"/>
+      <text x="853" y="79" text-anchor="middle" fill="#FFFFFF">Автотема</text>
       <rect x="928" y="50" width="148" height="44" rx="6" fill="#EFEFEF"/>
       <text x="1002" y="79" text-anchor="middle">Обновить</text>
     </g>
