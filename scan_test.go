@@ -252,16 +252,43 @@ func TestFormatSize(t *testing.T) {
 	}
 }
 
+func TestFormatCount(t *testing.T) {
+	for n, want := range map[int]string{
+		0: "0 плагинов", 1: "1 плагин", 3: "3 плагина", 5: "5 плагинов", 11: "11 плагинов", 14: "14 плагинов",
+		21: "21 плагин", 112: "112 плагинов", 133: "133 плагина",
+	} {
+		if got := formatCount(n); got != want {
+			t.Errorf("formatCount(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
 func TestFilter(t *testing.T) {
 	plugins := []Plugin{
 		{Name: "AmpliTube 5", Vendor: "IK Multimedia", Format: "AU"},
 		{Name: "Синтезатор", Vendor: "Завод", Format: "VST3"},
+		{Name: "Ampli Old", Format: "VST"},
+		{Name: "Clap", Format: "CLAP"},
 	}
-	for query, want := range map[string]int{
-		"": 2, "  ": 2, "ampli": 1, "MULTIMEDIA": 1, "vst3": 1, "СИНТ": 1, "завод": 1, "нет такого": 0,
+	for _, tt := range []struct{ query, format, want string }{
+		{"", "", "AmpliTube 5 Синтезатор Ampli Old Clap"},
+		{"  ", "", "AmpliTube 5 Синтезатор Ampli Old Clap"},
+		{"ampli", "", "AmpliTube 5 Ampli Old"},
+		{"MULTIMEDIA", "", "AmpliTube 5"},
+		{"vst3", "", "Синтезатор"},
+		{"СИНТ", "", "Синтезатор"},
+		{"завод", "", "Синтезатор"},
+		{"нет такого", "", ""},
+		{"", "AU", "AmpliTube 5"},
+		{"", "VST3", "Синтезатор"},
+		{"", "VST", "Ampli Old"},
+		{"", "CLAP", "Clap"},
+		{"", "AAX", ""},
+		{"ampli", "VST", "Ampli Old"},
+		{"завод", "AU", ""},
 	} {
-		if got := len(filter(plugins, query)); got != want {
-			t.Errorf("filter(%q) = %d, want %d", query, got, want)
+		if got := names(filter(plugins, tt.query, tt.format)); got != tt.want {
+			t.Errorf("filter(%q, %q) = %q, want %q", tt.query, tt.format, got, tt.want)
 		}
 	}
 }

@@ -262,14 +262,35 @@ func formatSize(size string) string {
 	return strings.Replace(fmt.Sprintf("%.1f %s", n, unit), ".", ",", 1)
 }
 
+// formatCount пишет число плагинов со словом в нужной форме: 133 → «133 плагина».
+func formatCount(n int) string {
+	word := "плагинов"
+
+	if tens := n % 100; tens < 11 || tens > 14 {
+		switch n % 10 {
+		case 1:
+			word = "плагин"
+		case 2, 3, 4:
+			word = "плагина"
+		}
+	}
+
+	return fmt.Sprintf("%d %s", n, word)
+}
+
 // filter оставляет плагины, у которых название, производитель или формат
-// содержит query без учёта регистра.
-func filter(plugins []Plugin, query string) []Plugin {
+// содержит query без учёта регистра. Непустой format должен совпасть целиком:
+// «VST» не означает «VST3».
+func filter(plugins []Plugin, query, format string) []Plugin {
 	query = strings.ToLower(strings.TrimSpace(query))
 
 	var found []Plugin
 
 	for _, p := range plugins {
+		if format != "" && p.Format != format {
+			continue
+		}
+
 		if slices.ContainsFunc([]string{p.Name, p.Vendor, p.Format}, func(s string) bool {
 			return strings.Contains(strings.ToLower(s), query)
 		}) {

@@ -45,20 +45,27 @@ UI strings, code comments, error messages, subtest names, README and OpenSpec ar
 
 ## Architecture
 
-One `main` package: `scan.go` has no Fyne dependency, `main.go` is the window.
+One `main` package:
 
-Data flow: `defaultRoots()` → `scan()` → `ui.all` → `filter()` → `sortBy()` → `ui.shown` → table. `ui.update()` is the only place that derives `shown` from `all`; it runs after every search edit, header tap and completed scan.
+- `scan.go`: scanning, filtering, sorting and formatting, no Fyne dependency.
+- `main.go`: window state and layout.
+- `widgets.go`: table cell and header, title bar, buttons.
+- `theme.go`: colour palette and icons.
+- `titlebar_darwin.go`: AppKit code (cgo) that merges the macOS title bar with the content. `titlebar_other.go` is an empty stub: CI builds, tests and lints on Ubuntu, so it never checks the AppKit file. Run `make build-app` and look at the window after changing it.
+
+Data flow: `defaultRoots()` → `scan()` → `ui.all` → `filter()` → `sortBy()` → `ui.shown` → table. `ui.update()` is the only place that derives `shown` from `all`; it runs after every search edit, format button, header tap and completed scan. `filter()` matches the format exactly, so `VST` does not include `VST3`.
 
 Things that span both files:
 
 - **Threading.** `rescan()` runs `scan` in a goroutine and hands the result back through `fyne.Do`. `ui` fields may only change on the Fyne thread. `compareVersion` is also Fyne-thread only, because its collator keeps internal buffers.
-- **"Scanning" state** is `u.refresh.Disabled()`; there is no separate flag. While it is set, `updateStatus()` shows only the scanning text.
+- **"Scanning" state** is `u.refresh.Disabled()`; there is no separate flag. While it is set, `updateStatus()` shows only the scanning text and hides `u.problems`, the label with errors.
 - **Sort order.** `scan` returns plugins ordered by name, and `sortBy` is stable, so the name order from `scan` is the tie-breaker for every column in both directions. Do not re-sort `ui.all` or make `sortBy` unstable.
 - **Unknown values** are empty strings in `Plugin`. The table renders them as `—`, and `sortBy` always puts them last. `Size` follows the same rule: it is a decimal byte count kept as a string, and `"0"` is a known size.
 - **Right click** is handled by `pluginTable`, not by the cells: Fyne sends every click to the deepest object that implements any tap interface, so a cell with `TappedSecondary` would swallow left clicks and break row selection.
-- **Columns** are defined once in the `columns` slice (title, width, value, comparator, optional `show`). Sorting uses `value`; `show` only changes how a known value looks in the cell.
-
-- **Theme.** `setTheme()` is the only place that applies, saves and highlights the mode: `"light"`, `"dark"` or `""` (automatic, also used for any unknown value). It is stored in Fyne `Preferences` under the `theme` key. Manual modes wrap the default theme in `variantTheme`; in automatic mode Fyne itself follows macOS. `main` applies the saved mode, not `newUI`: otherwise UI tests would lose Fyne's test theme.
+- **Row highlight** is painted by the cells, because `widget.Table` can only highlight one cell. `HideSeparators` hides the table's own marker and lines, and each `cell` draws its background and line over the gap to the next one. Keep the gap itself: the table detects column borders by it, and without it columns cannot be resized with the mouse. After changing `selected` or `hovered`, refresh the table.
+- **Columns** are defined once in the `columns` slice (title, width, value, comparator, optional `show`, `tag`, `mono`). Sorting uses `value`; `show` only changes how a known value looks in the cell. The last column takes the remaining window width in `pluginTable.Resize`; its `width` is the minimum. `updateHeader` records the current widths in `pluginTable.widths`, because `widget.Table` does not expose them.
+- **Theme.** `setTheme()` applies, saves and highlights the mode: `"light"`, `"dark"` or `""` (automatic, also used for any unknown value). It is stored in Fyne `Preferences` under the `theme` key. `newTheme()` builds the theme: `appTheme` puts `palette` over the default theme, and manual modes wrap it in `variantTheme`; in automatic mode Fyne itself follows macOS. `main` sets the theme before creating any widget, because Fyne does not repaint widgets whose window is not shown yet. UI tests need `newTestApp`: Fyne's test theme has no colours from `palette`. `TestContrast` requires 4.5:1 for every text and background pair.
+- **Icons** in `theme.go` are filled outlines: Fyne drops SVG strokes when it recolours an icon.
 
 Scanning rules that are easy to break:
 
@@ -72,7 +79,7 @@ UI tests use Fyne's headless `test` package (`test.NewTempApp`), so they need no
 
 ## Specs
 
-`openspec/specs/` describes the required behaviour (`plugin-inventory`: the plugin list, `app-bundle`: the app icon, `app-theme`: the light, dark and automatic theme); update it when behaviour changes. Artifacts are written in Russian, but structural headings and SHALL/MUST stay in English (`openspec/config.yaml`). `openspec/changes` is gitignored, so in-progress changes exist only locally.
+`openspec/specs/` describes the required behaviour (`plugin-inventory`: the plugin list, `app-bundle`: the app icon, `app-theme`: the light, dark and automatic theme, `app-window`: the title bar and readability); update it when behaviour changes. Artifacts are written in Russian, but structural headings and SHALL/MUST stay in English (`openspec/config.yaml`). `openspec/changes` is gitignored, so in-progress changes exist only locally.
 
 ## Linear
 

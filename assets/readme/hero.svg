@@ -1,68 +1,92 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
   <title id="title">Музыкальные плагины вашего Mac в одной таблице</title>
-  <desc id="desc">Рисунок окна Plugin Manager: поиск, кнопки темы и обновления, таблица плагинов форматов AU, VST3, CLAP, AAX и VST, отсортированная по названию, и полный путь выбранной строки. Данные условные.</desc>
+  <desc id="desc">Рисунок окна Plugin Manager: переключатель темы, поиск, фильтр по формату, таблица плагинов форматов AU, VST3, CLAP, AAX и VST, отсортированная по названию, под ней название и полный путь выбранного плагина. Данные условные.</desc>
   <defs>
     <clipPath id="window-clip"><rect width="1088" height="440" rx="14"/></clipPath>
   </defs>
 
-  <rect width="1200" height="720" rx="24" fill="#1F55D6"/>
+  <rect width="1200" height="720" rx="24" fill="#0B5F55"/>
 
   <g id="headline" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="70" font-weight="700" letter-spacing="-1.5">
     <text x="54" y="104">Музыкальные плагины</text>
     <text x="54" y="184">вашего Mac в одной таблице</text>
   </g>
 
-  <!-- Окно повторяет светлую тему Fyne, данные в таблице условные. -->
-  <g id="app-window" transform="translate(56 224)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" fill="#454545">
+  <!-- Окно повторяет светлую тему приложения (theme.go), данные в таблице условные. -->
+  <g id="app-window" transform="translate(56 224)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="#16181A">
     <g clip-path="url(#window-clip)">
-      <rect width="1088" height="440" fill="#FFFFFF"/>
-      <rect width="1088" height="40" fill="#EDEDED"/>
-      <rect y="104" width="1088" height="44" fill="#F5F5F5"/>
+      <rect width="1088" height="440" fill="#FCFCFD"/>
+      <rect width="1088" height="44" fill="#E9E9ED"/>
+      <rect y="104" width="1088" height="44" fill="#F8F8FA"/>
+      <rect id="selection" y="240" width="1088" height="46" fill="#CDF3E8"/>
     </g>
 
     <g id="title-bar">
-      <circle cx="24" cy="20" r="7" fill="#FF5F57"/>
-      <circle cx="46" cy="20" r="7" fill="#FEBC2E"/>
-      <circle cx="68" cy="20" r="7" fill="#28C840"/>
-      <text x="544" y="27" text-anchor="middle" font-size="20" font-weight="600">Музыкальные плагины</text>
+      <circle cx="24" cy="22" r="7" fill="#FF5F57"/>
+      <circle cx="46" cy="22" r="7" fill="#FEBC2E"/>
+      <circle cx="68" cy="22" r="7" fill="#28C840"/>
+      <path transform="translate(96 9) scale(1.1)" d="M8 2.5h1.5v5.5h-1.5zM14.5 2.5h1.5v5.5h-1.5zM5.5 8h13v4.5a6.5 6.5 0 0 1-5.75 6.45v3.05h-1.5v-3.05a6.5 6.5 0 0 1-5.75-6.45zM7 9.5v3a5 5 0 0 0 10 0v-3z" fill="#0B7A6D"/>
+      <text x="134" y="29" font-size="21" font-weight="700">Plugin Manager</text>
+      <rect x="962" y="4" width="36" height="36" rx="5" fill="#0B7A6D"/>
+      <rect x="999" y="4" width="36" height="36" rx="5" fill="#F1F1F4"/>
+      <rect x="1036" y="4" width="36" height="36" rx="5" fill="#F1F1F4"/>
+      <path transform="translate(968 10)" d="M12 7.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM11.25 2.5h1.5v3h-1.5zM11.25 18.5h1.5v3h-1.5zM2.5 11.25h3v1.5h-3zM18.5 11.25h3v1.5h-3zM5.81 4.75l2.12 2.12l-1.06 1.06l-2.12-2.12zM18.19 4.75l-2.12 2.12l1.06 1.06l2.12-2.12zM5.81 19.25l2.12-2.12l-1.06-1.06l-2.12 2.12zM18.19 19.25l-2.12-2.12l1.06-1.06l2.12 2.12z" fill="#FFFFFF"/>
+      <path transform="translate(1005 10)" d="M9.5 3.35A9 9 0 1 0 20.65 14.5A8 8 0 0 1 9.5 3.35zM17.17 17.43A7.5 7.5 0 0 1 6.57 6.83A9.5 9.5 0 0 0 17.17 17.43z"/>
+      <path d="M1046 15h16v11h-16zM1043 29h22" fill="none" stroke="#16181A" stroke-width="1.8"/>
     </g>
 
-    <g id="search">
-      <rect x="12" y="50" width="582" height="44" rx="6" fill="#F3F3F3" stroke="#DADADA"/>
-      <text x="26" y="79" fill="#6B6B6B">Поиск по названию, производителю или формату</text>
-      <rect x="606" y="50" width="172" height="44" rx="6" fill="#EFEFEF"/>
-      <text x="692" y="79" text-anchor="middle">Сменить тему</text>
-      <rect x="790" y="50" width="126" height="44" rx="6" fill="#1F55D6"/>
-      <text x="853" y="79" text-anchor="middle" fill="#FFFFFF">Автотема</text>
-      <rect x="928" y="50" width="148" height="44" rx="6" fill="#EFEFEF"/>
-      <text x="1002" y="79" text-anchor="middle">Обновить</text>
+    <g id="tools">
+      <rect x="16" y="54" width="370" height="40" rx="5" fill="#FFFFFF" stroke="#C4C5CB"/>
+      <path d="M41 72a7 7 0 1 1-14 0a7 7 0 1 1 14 0M39 77l7 7" fill="none" stroke="#16181A" stroke-width="2"/>
+      <text x="56" y="81" fill="#6C7077">Поиск плагинов</text>
+      <path d="M400 58v32M914 58v32" stroke="#DEDFE4"/>
+      <rect x="414" y="54" width="140" height="40" rx="5" fill="#0B7A6D"/>
+      <text x="484" y="81" text-anchor="middle" font-weight="600" fill="#FFFFFF">Все форматы</text>
+      <rect x="556" y="54" width="52" height="40" rx="5" fill="#F1F1F4"/>
+      <text x="582" y="81" text-anchor="middle" font-weight="600">AU</text>
+      <rect x="610" y="54" width="68" height="40" rx="5" fill="#F1F1F4"/>
+      <text x="644" y="81" text-anchor="middle" font-weight="600">VST3</text>
+      <rect x="680" y="54" width="60" height="40" rx="5" fill="#F1F1F4"/>
+      <text x="710" y="81" text-anchor="middle" font-weight="600">VST</text>
+      <rect x="742" y="54" width="70" height="40" rx="5" fill="#F1F1F4"/>
+      <text x="777" y="81" text-anchor="middle" font-weight="600">CLAP</text>
+      <rect x="814" y="54" width="62" height="40" rx="5" fill="#F1F1F4"/>
+      <text x="845" y="81" text-anchor="middle" font-weight="600">AAX</text>
+      <rect x="928" y="54" width="144" height="40" rx="5" fill="#F1F1F4"/>
+      <text x="1000" y="81" text-anchor="middle" font-weight="600">Обновить</text>
     </g>
 
     <g id="table-header" font-weight="600">
-      <path d="M20 130l8-9 8 9z" fill="#1F55D6"/>
-      <text x="44" y="133">Название</text>
-      <text x="270" y="133">Производитель</text>
-      <text x="484" y="133">Формат</text>
-      <text x="602" y="133">Версия</text>
-      <text x="718" y="133">Размер</text>
-      <text x="836" y="133">Путь</text>
+      <text x="20" y="133">Название</text>
+      <text x="236" y="133">Производитель</text>
+      <text x="420" y="133">Формат</text>
+      <text x="544" y="133">Версия</text>
+      <text x="652" y="133">Размер</text>
+      <text x="776" y="133">Путь</text>
+      <path d="M116 130l7-8 7 8z"/>
     </g>
 
-    <rect id="selection" y="232" width="258" height="42" fill="#1F55D6" fill-opacity=".2"/>
-
-    <path id="grid" d="M0 148H1088M0 190H1088M0 232H1088M0 274H1088M0 316H1088M0 358H1088M258 104V358M472 104V358M590 104V358M706 104V358M824 104V358" stroke="#E3E3E3" fill="none"/>
+    <path id="grid" d="M0 194H1088M0 240H1088M0 286H1088M0 332H1088M0 378H1088M224 104V148M408 104V148M532 104V148M640 104V148M764 104V148" stroke="#DEDFE4" fill="none"/>
 
     <g id="rows">
-      <text y="176"><tspan x="20">Amber Delay</tspan><tspan x="270">Northlamp</tspan><tspan x="484">AU</tspan><tspan x="602">2.1.0</tspan><tspan x="718">43,9 МБ</tspan><tspan x="836">/Library/Audio/Plug-I…</tspan></text>
-      <text y="218"><tspan x="20">Amber Delay</tspan><tspan x="270">northlamp</tspan><tspan x="484">VST3</tspan><tspan x="602">2.1.0</tspan><tspan x="718">38,2 МБ</tspan><tspan x="836">/Library/Audio/Plug-I…</tspan></text>
-      <text y="260"><tspan x="20">Basalt Comp</tspan><tspan x="270">oakfold</tspan><tspan x="484">CLAP</tspan><tspan x="602">1.4.2</tspan><tspan x="718">7,5 МБ</tspan><tspan x="836">/Users/me/Library/A…</tspan></text>
-      <text y="302"><tspan x="20">Cinder EQ</tspan><tspan x="270">oakfold</tspan><tspan x="484">AAX</tspan><tspan x="602">3.0</tspan><tspan x="718">112,4 МБ</tspan><tspan x="836">/Library/Application…</tspan></text>
-      <text y="344"><tspan x="20">Drift Chorus</tspan><tspan x="270">—</tspan><tspan x="484">VST</tspan><tspan x="602">—</tspan><tspan x="718">960,0 КБ</tspan><tspan x="836">/Library/Audio/Plug-I…</tspan></text>
+      <rect x="420" y="156" width="66" height="30" rx="6" fill="#BFEADF"/>
+      <text y="178"><tspan x="20">Amber Delay</tspan><tspan x="236">Northlamp</tspan><tspan x="453" text-anchor="middle" fill="#0B5F55">AU</tspan><tspan x="544">2.1.0</tspan><tspan x="652">43,9 МБ</tspan><tspan x="776" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Audio/Plug-Ins…</tspan></text>
+      <rect x="420" y="202" width="66" height="30" rx="6" fill="#BFEADF"/>
+      <text y="224"><tspan x="20">Amber Delay</tspan><tspan x="236">northlamp</tspan><tspan x="453" text-anchor="middle" fill="#0B5F55">VST3</tspan><tspan x="544">2.1.0</tspan><tspan x="652">38,2 МБ</tspan><tspan x="776" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Audio/Plug-Ins…</tspan></text>
+      <rect x="420" y="248" width="66" height="30" rx="6" fill="#A9E3D4"/>
+      <text y="270"><tspan x="20">Basalt Comp</tspan><tspan x="236">oakfold</tspan><tspan x="453" text-anchor="middle" fill="#0B5F55">CLAP</tspan><tspan x="544">1.4.2</tspan><tspan x="652">7,5 МБ</tspan><tspan x="776" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Users/me/Library/Audio…</tspan></text>
+      <rect x="420" y="294" width="66" height="30" rx="6" fill="#BFEADF"/>
+      <text y="316"><tspan x="20">Cinder EQ</tspan><tspan x="236">oakfold</tspan><tspan x="453" text-anchor="middle" fill="#0B5F55">AAX</tspan><tspan x="544">3.0</tspan><tspan x="652">112,4 МБ</tspan><tspan x="776" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Application Su…</tspan></text>
+      <rect x="420" y="340" width="66" height="30" rx="6" fill="#BFEADF"/>
+      <text y="362"><tspan x="20">Drift Chorus</tspan><tspan x="236">—</tspan><tspan x="453" text-anchor="middle" fill="#0B5F55">VST</tspan><tspan x="544">—</tspan><tspan x="652">960,0 КБ</tspan><tspan x="776" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Audio/Plug-Ins…</tspan></text>
     </g>
 
     <g id="footer">
-      <text x="20" y="389">/Users/me/Library/Audio/Plug-Ins/CLAP/Basalt Comp.clap</text>
-      <text x="20" y="423">Плагинов: 5</text>
+      <text x="20" y="415" font-weight="700">Basalt Comp</text>
+      <path d="M148 392v34" stroke="#DEDFE4"/>
+      <text x="162" y="415" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Users/me/Library/Audio/Plug-Ins/CLAP/Basalt Comp.clap</text>
+      <path d="M746 400h12v15h-12zM742 412v-16h12" fill="none" stroke="#16181A" stroke-width="1.8"/>
+      <text x="1068" y="415" text-anchor="end">5 плагинов</text>
     </g>
   </g>
 </svg>

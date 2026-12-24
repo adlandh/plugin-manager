@@ -3,46 +3,60 @@ package main
 import (
 	"errors"
 	"fmt"
+	"image/color"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
+// newTestApp создаёт тестовое приложение с палитрой: в теме Fyne для тестов нет её цветов.
+func newTestApp(t *testing.T) fyne.App {
+	t.Helper()
+	a := test.NewTempApp(t)
+	a.Settings().SetTheme(newTheme(themeLight))
+	return a
+}
+
 func TestUpdateMessages(t *testing.T) {
-	test.NewTempApp(t)
+	newTestApp(t)
 	u := newUI(nil)
 	u.errs = []error{errors.New("нет доступа к /locked")}
 
 	check := func(message, status string, rows int) {
 		t.Helper()
-		if u.message.Text != message || !strings.HasPrefix(u.status.Text, status) || len(u.shown) != rows {
+		if u.problems.Hidden || u.problems.Text != "нет доступа к /locked" {
+			t.Errorf("ошибки: %q, скрыты = %v", u.problems.Text, u.problems.Hidden)
+		}
+		if u.message.Text != message || u.status.Text != status || len(u.shown) != rows {
 			t.Errorf("message = %q, status = %q, строк %d; want %q, %q, %d",
 				u.message.Text, u.status.Text, len(u.shown), message, status, rows)
 		}
 	}
 
 	u.update()
-	check("Плагины не найдены", "Плагинов: 0\nнет доступа к /locked", 0)
+	check("Плагины не найдены", "0 плагинов", 0)
 
 	u.all = []Plugin{{Name: "Alpha"}, {Name: "Beta"}}
 	u.search.SetText("нет такого")
-	check("Ничего не найдено", "Плагинов: 0", 0)
+	check("Ничего не найдено", "0 плагинов", 0)
 	u.search.SetText("alp")
-	check("", "Плагинов: 1", 1)
+	check("", "1 плагин", 1)
 	u.search.SetText("")
-	check("", "Плагинов: 2", 2)
+	check("", "2 плагина", 2)
 }
 
 // Поиск во время сканирования меняет сообщение, но не строку состояния.
 func TestSearchDuringScan(t *testing.T) {
-	test.NewTempApp(t)
+	newTestApp(t)
 	u := newUI(nil)
 	u.refresh.Disable()
 	u.status.SetText("Сканирование…")
@@ -66,28 +80,54 @@ func TestSearchDuringScan(t *testing.T) {
 	}
 }
 
-func TestSelectedPath(t *testing.T) {
-	test.NewTempApp(t)
+// Нижняя панель: сведения о выбранном плагине и копирование пути.
+func TestFooter(t *testing.T) {
+	a := newTestApp(t)
 	u := newUI(nil)
-	u.all = []Plugin{{Name: "Alpha", Path: "/a.vst3"}, {Name: "Beta", Path: "/b.vst3"}}
+	w := test.NewTempWindow(t, u.content(func() {}))
+	w.Resize(fyne.NewSize(1180, 400))
+	long := "/" + strings.Repeat("очень длинная папка/", 15) + "b.vst3"
+	u.all = []Plugin{{Name: "Alpha", Path: "/My Vendor/a.vst3"}, {Name: "Beta", Path: long}}
 	u.update()
 
+	empty := func(step string) {
+		t.Helper()
+		if u.path.Text != pathHint || u.name.Visible() || u.nameLine.Visible() || u.copyPath.Visible() {
+			t.Errorf("%s: path = %q, название видно = %v, кнопка видна = %v",
+				step, u.path.Text, u.name.Visible(), u.copyPath.Visible())
+		}
+	}
+	selected := func(name, path string) {
+		t.Helper()
+		if u.path.Text != path || u.name.Text != name || !u.name.Visible() || !u.copyPath.Visible() {
+			t.Errorf("название %q, path = %q; want %q, %q", u.name.Text, u.path.Text, name, path)
+		}
+		a.Clipboard().SetContent("")
+		test.Tap(u.copyPath)
+		if got := a.Clipboard().Content(); got != path {
+			t.Errorf("в буфере %q, want %q", got, path)
+		}
+		// Кнопка стоит за путём и не заходит на число плагинов.
+		if x := u.copyPath.Position().X; x < u.path.Size().Width || x+u.copyPath.Size().Width > u.pathRow.Size().Width {
+			t.Errorf("кнопка копирования в %v, путь шириной %v, строка %v", x, u.path.Size().Width, u.pathRow.Size().Width)
+		}
+	}
+
+	empty("запуск")
+	u.table.Select(widget.TableCellID{Row: 0})
+	selected("Alpha", "/My Vendor/a.vst3")
+	height := u.path.MinSize().Height
 	u.table.Select(widget.TableCellID{Row: 1})
-	if u.path.Text != "/b.vst3" {
-		t.Errorf("path = %q, want /b.vst3", u.path.Text)
+	selected("Beta", long)
+	if got := u.path.MinSize().Height; got <= height {
+		t.Errorf("длинный путь не перенесён: высота %v, у короткого %v", got, height)
 	}
 	u.search.SetText("alp")
-	if u.path.Text != pathHint {
-		t.Errorf("после поиска path = %q, want подсказку", u.path.Text)
-	}
-	u.table.Select(widget.TableCellID{Row: 0})
-	if u.path.Text != "/a.vst3" {
-		t.Errorf("path = %q, want /a.vst3", u.path.Text)
-	}
+	empty("после поиска")
 }
 
 func TestSizeCell(t *testing.T) {
-	test.NewTempApp(t)
+	newTestApp(t)
 	u := newUI(nil)
 	u.all = []Plugin{{Name: "Alpha", Size: "7480000"}, {Name: "Beta"}, {Name: "Gamma", Size: "0"}}
 	u.update()
@@ -99,10 +139,10 @@ func TestSizeCell(t *testing.T) {
 		}
 	}
 	for row, want := range []string{"7,5 МБ", "—", "0 Б"} {
-		cell := widget.NewLabel("")
-		u.table.UpdateCell(widget.TableCellID{Row: row, Col: col}, cell)
-		if cell.Text != want {
-			t.Errorf("строка %d: %q, want %q", row, cell.Text, want)
+		c := &cell{label: widget.NewLabel("")}
+		u.table.UpdateCell(widget.TableCellID{Row: row, Col: col}, c)
+		if c.label.Text != want {
+			t.Errorf("строка %d: %q, want %q", row, c.label.Text, want)
 		}
 	}
 }
@@ -121,7 +161,7 @@ func (a *urlApp) OpenURL(u *url.URL) error {
 }
 
 func TestContextMenu(t *testing.T) {
-	a := &urlApp{App: test.NewTempApp(t)}
+	a := &urlApp{App: newTestApp(t)}
 	fyne.SetCurrentApp(a)
 	u := newUI(nil)
 	w := test.NewTempWindow(t, u.table)
@@ -197,23 +237,26 @@ func TestContextMenu(t *testing.T) {
 	if err != nil || opened.Scheme != "file" || opened.Path != "/VST3/Папка #1 100%" {
 		t.Errorf("открыт адрес %q (%v), want папку /VST3/Папка #1 100%%", a.opened, err)
 	}
-	if u.status.Text != "Плагинов: 1" {
-		t.Errorf("status = %q, want без ошибки", u.status.Text)
+	if u.status.Text != "1 плагин" || u.problems.Visible() {
+		t.Errorf("status = %q, ошибка %q, want без ошибки", u.status.Text, u.problems.Text)
 	}
 
 	a.err = errors.New("exit status 1")
 	rightClick(20, rowY(0))
 	choose("Открыть в Finder")
-	if want := "Плагинов: 1\nНе удалось открыть папку /other: exit status 1"; u.status.Text != want {
-		t.Errorf("status = %q, want %q", u.status.Text, want)
+	if want := "не удалось открыть папку /other: exit status 1"; u.problems.Text != want || u.problems.Hidden {
+		t.Errorf("ошибка %q, want %q", u.problems.Text, want)
+	}
+	if u.status.Text != "1 плагин" {
+		t.Errorf("при ошибке status = %q", u.status.Text)
 	}
 
 	// Успешное открытие убирает прошлую ошибку.
 	a.err = nil
 	rightClick(20, rowY(0))
 	choose("Открыть в Finder")
-	if u.status.Text != "Плагинов: 1" {
-		t.Errorf("после успешного открытия status = %q", u.status.Text)
+	if u.status.Text != "1 плагин" || u.problems.Visible() {
+		t.Errorf("после успешного открытия status = %q, ошибка %q", u.status.Text, u.problems.Text)
 	}
 
 	// То же во время сканирования.
@@ -224,8 +267,8 @@ func TestContextMenu(t *testing.T) {
 	a.err = nil
 	rightClick(20, rowY(0))
 	choose("Открыть в Finder")
-	if u.status.Text != "Сканирование…" {
-		t.Errorf("во время сканирования status = %q", u.status.Text)
+	if u.status.Text != "Сканирование…" || u.problems.Visible() {
+		t.Errorf("во время сканирования status = %q, ошибка %q", u.status.Text, u.problems.Text)
 	}
 }
 
@@ -252,24 +295,35 @@ func (s *systemSettings) ThemeVariant() fyne.ThemeVariant {
 
 func newThemeApp(t *testing.T) *themeApp {
 	t.Helper()
-	a := test.NewTempApp(t)
+	a := newTestApp(t)
 	system := &themeApp{App: a, settings: &systemSettings{Settings: a.Settings(), variant: theme.VariantDark}}
 	fyne.SetCurrentApp(system)
 	return system
 }
 
-// checkTheme проверяет видимую тему, сохранённый режим и выделение кнопки «Автотема».
+// chosen возвращает номера выделенных кнопок переключателя.
+func chosen(buttons []*button) []int {
+	var list []int
+	for i, b := range buttons {
+		if b.Importance == widget.HighImportance {
+			list = append(list, i)
+		}
+	}
+	return list
+}
+
+// checkTheme проверяет видимую тему, сохранённый режим и выделенную кнопку.
 func checkTheme(t *testing.T, u *ui, step string, visible fyne.ThemeVariant, mode string) {
 	t.Helper()
-	want := theme.DefaultTheme().Color(theme.ColorNameBackground, visible)
+	want := appTheme{Theme: theme.DefaultTheme()}.Color(theme.ColorNameBackground, visible)
 	if got := theme.Color(theme.ColorNameBackground); got != want {
 		t.Errorf("%s: цвет фона %v, want %v", step, got, want)
 	}
 	if got := fyne.CurrentApp().Preferences().String(themeKey); got != mode {
 		t.Errorf("%s: сохранён режим %q, want %q", step, got, mode)
 	}
-	if got := u.autoTheme.Importance == widget.HighImportance; got != (mode == themeAuto) {
-		t.Errorf("%s: «Автотема» выделена = %v", step, got)
+	if got := chosen(u.themes); !slices.Equal(got, []int{slices.Index(themeModes, mode)}) {
+		t.Errorf("%s: выделены кнопки %v", step, got)
 	}
 }
 
@@ -300,56 +354,259 @@ func TestThemeButtons(t *testing.T) {
 	u := newUI(nil)
 	u.setTheme(themeAuto)
 	checkTheme(t, u, "запуск", theme.VariantDark, themeAuto)
+	light, dark, auto := u.themes[0], u.themes[1], u.themes[2]
 
-	test.Tap(u.switchTheme)
-	checkTheme(t, u, "смена в автоматическом режиме", theme.VariantLight, themeLight)
-	test.Tap(u.switchTheme)
-	checkTheme(t, u, "возврат", theme.VariantDark, themeDark)
+	test.Tap(light)
+	checkTheme(t, u, "светлая в автоматическом режиме", theme.VariantLight, themeLight)
+	test.Tap(dark)
+	checkTheme(t, u, "тёмная", theme.VariantDark, themeDark)
 
 	a.settings.variant = theme.VariantLight
 	checkTheme(t, u, "система изменилась при ручной теме", theme.VariantDark, themeDark)
-	test.Tap(u.autoTheme)
+	test.Tap(auto)
 	checkTheme(t, u, "автоматический режим", theme.VariantLight, themeAuto)
-	test.Tap(u.autoTheme)
+	test.Tap(auto)
 	checkTheme(t, u, "повторное нажатие", theme.VariantLight, themeAuto)
 
 	a.settings.variant = theme.VariantDark
 	checkTheme(t, u, "система изменилась в автоматическом режиме", theme.VariantDark, themeAuto)
+	test.Tap(dark)
+	checkTheme(t, u, "выбор уже видимой темы", theme.VariantDark, themeDark)
+}
+
+func TestButtonNames(t *testing.T) {
+	newTestApp(t)
+	u := newUI(nil)
+	var got []string
+	for _, b := range append(slices.Clone(u.themes), u.copyPath) {
+		got = append(got, b.AccessibilityLabel())
+	}
+	if want := []string{"Светлая тема", "Тёмная тема", "Тема как в macOS", "Скопировать путь"}; !slices.Equal(got, want) {
+		t.Errorf("названия кнопок %q, want %q", got, want)
+	}
 }
 
 func TestThemeKeepsList(t *testing.T) {
 	newThemeApp(t)
 	u := newUI(nil)
-	w := test.NewTempWindow(t, u.content())
+	w := test.NewTempWindow(t, u.content(func() {}))
 	w.Resize(fyne.NewSize(1100, 400))
-	u.all = []Plugin{{Name: "Alpha", Path: "/a.vst3"}, {Name: "Alpine", Path: "/b.vst3"}, {Name: "Beta", Path: "/c.vst3"}}
+	u.all = []Plugin{
+		{Name: "Alpha", Format: "AU", Path: "/a.vst3"}, {Name: "Alpha 3", Format: "VST3", Path: "/a3.vst3"},
+		{Name: "Alpine", Format: "AU", Path: "/b.vst3"}, {Name: "Beta", Format: "AU", Path: "/c.vst3"},
+	}
 	u.search.SetText("alp")
+	u.setFormat("AU")
 	u.sort(0) // по убыванию
 	u.table.Select(widget.TableCellID{Row: 1})
 
 	check := func(status string) {
 		t.Helper()
 		if u.search.Text != "alp" || names(u.shown) != "Alpine Alpha" || u.selected != 1 ||
-			u.path.Text != "/a.vst3" || u.status.Text != status {
-			t.Errorf("запрос %q, строки %q, selected = %d, path = %q, status = %q",
-				u.search.Text, names(u.shown), u.selected, u.path.Text, u.status.Text)
+			u.path.Text != "/a.vst3" || u.status.Text != status || !slices.Equal(chosen(u.formats), []int{1}) {
+			t.Errorf("запрос %q, строки %q, selected = %d, path = %q, status = %q, форматы %v",
+				u.search.Text, names(u.shown), u.selected, u.path.Text, u.status.Text, chosen(u.formats))
 		}
 	}
 
-	test.Tap(u.switchTheme)
-	check("Плагинов: 2")
-	test.Tap(u.autoTheme)
-	check("Плагинов: 2")
+	test.Tap(u.themes[0])
+	check("2 плагина")
+	test.Tap(u.themes[2])
+	check("2 плагина")
 
 	u.refresh.Disable()
 	u.updateStatus()
-	test.Tap(u.switchTheme)
+	test.Tap(u.themes[0])
 	checkTheme(t, u, "во время сканирования", theme.VariantLight, themeLight)
 	check("Сканирование…")
 }
 
+func TestFormatButtons(t *testing.T) {
+	newTestApp(t)
+	u := newUI(nil)
+	u.all = []Plugin{
+		{Name: "Alpha", Format: "AU"}, {Name: "Alpine", Format: "VST3"},
+		{Name: "Beta", Format: "VST"}, {Name: "Gamma", Format: "VST3"},
+	}
+	u.update()
+
+	check := func(step string, button int, rows, status, message string) {
+		t.Helper()
+		if names(u.shown) != rows || u.status.Text != status || u.message.Text != message ||
+			!slices.Equal(chosen(u.formats), []int{button}) {
+			t.Errorf("%s: строки %q, status = %q, message = %q, выделены %v",
+				step, names(u.shown), u.status.Text, u.message.Text, chosen(u.formats))
+		}
+	}
+
+	check("запуск", 0, "Alpha Alpine Beta Gamma", "4 плагина", "")
+	test.Tap(u.formats[3])
+	check("VST", 3, "Beta", "1 плагин", "")
+	test.Tap(u.formats[5])
+	check("AAX", 5, "", "0 плагинов", "Ничего не найдено")
+	test.Tap(u.formats[2])
+	check("VST3", 2, "Alpine Gamma", "2 плагина", "")
+	u.search.SetText("alp")
+	check("VST3 и запрос", 2, "Alpine", "1 плагин", "")
+	u.search.SetText("")
+	u.sort(0)
+	check("сортировка", 2, "Gamma Alpine", "2 плагина", "")
+	u.all = append(u.all, Plugin{Name: "Omega", Format: "VST3"}, Plugin{Name: "Zeta", Format: "AU"})
+	u.update()
+	check("новое сканирование", 2, "Omega Gamma Alpine", "3 плагина", "")
+	test.Tap(u.formats[0])
+	check("все форматы", 0, "Zeta Omega Gamma Beta Alpine Alpha", "6 плагинов", "")
+}
+
+// rowColors возвращает фон строк таблицы, цвет общий для всех ячеек строки.
+func rowColors(t *testing.T, cells map[widget.TableCellID]*cell, rows int) []color.Color {
+	t.Helper()
+	var colors []color.Color
+	for row := range rows {
+		for col := range columns {
+			c := cells[widget.TableCellID{Row: row, Col: col}]
+			if c == nil {
+				t.Fatalf("ячейка %d, %d не показана", row, col)
+			}
+			if col == 0 {
+				colors = append(colors, c.bg.FillColor)
+			} else if c.bg.FillColor != colors[row] {
+				t.Errorf("строка %d закрашена не целиком", row)
+			}
+			if c.bg.Size().Width != c.Size().Width+theme.Padding() {
+				t.Errorf("фон не закрывает промежуток: %v при ячейке %v", c.bg.Size(), c.Size())
+			}
+		}
+	}
+	return colors
+}
+
+func TestRowHighlight(t *testing.T) {
+	newTestApp(t)
+	u := newUI(nil)
+	cells := map[widget.TableCellID]*cell{} // какая ячейка сейчас показывает строку и колонку
+	u.table.UpdateCell = func(id widget.TableCellID, o fyne.CanvasObject) {
+		u.updateCell(id, o)
+		cells[id], _ = o.(*cell)
+	}
+	w := test.NewTempWindow(t, u.table)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(1400, 400))
+	u.all = []Plugin{{Name: "Alpha"}, {Name: "Beta"}, {Name: "Gamma"}}
+	u.update()
+
+	plain, hover, selected := theme.Color(theme.ColorNameBackground), theme.Color(colorRowHover), theme.Color(colorRowSelected)
+	check := func(step string, want ...color.Color) {
+		t.Helper()
+		if got := rowColors(t, cells, len(u.shown)); !slices.Equal(got, want) {
+			t.Errorf("%s: фон строк %v, want %v", step, got, want)
+		}
+	}
+	move := func(y float32) {
+		u.table.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(300, y)}})
+	}
+
+	check("запуск", plain, plain, plain)
+	move(60)
+	check("указатель на первой строке", hover, plain, plain)
+	move(5)
+	check("указатель на заголовке", plain, plain, plain)
+	move(100)
+	check("указатель на второй строке", plain, hover, plain)
+	move(300)
+	check("указатель под строками", plain, plain, plain)
+	move(60)
+	u.table.MouseOut()
+	check("указатель ушёл", plain, plain, plain)
+
+	test.TapAt(u.table, fyne.NewPos(700, 60))
+	check("нажатие", selected, plain, plain)
+	u.table.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	check("стрелка", selected, hover, plain)
+	u.table.TypedKey(&fyne.KeyEvent{Name: fyne.KeySpace})
+	check("пробел", plain, selected, plain)
+	u.table.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	u.table.FocusLost()
+	check("фокус ушёл", plain, selected, plain)
+}
+
+// Колонка пути занимает остаток ширины, ширину от мыши сохраняет до смены размера окна.
+func TestPathColumnWidth(t *testing.T) {
+	newTestApp(t)
+	u := newUI(nil)
+	w := test.NewTempWindow(t, u.table)
+	w.SetPadded(false)
+	u.all = []Plugin{{Name: "Alpha"}}
+	last := len(columns) - 1
+	u.update()
+
+	width := func() float32 {
+		t.Helper()
+		for _, o := range test.LaidOutObjects(u.table) {
+			if h, ok := o.(*header); ok && h.button.Text == columns[last].title {
+				return h.Size().Width
+			}
+		}
+		t.Fatal("колонка пути не видна")
+		return 0
+	}
+	var rest float32
+	for _, c := range columns[:last] {
+		rest += c.width + theme.Padding()
+	}
+
+	w.Resize(fyne.NewSize(1600, 400))
+	if got := width(); got != 1600-rest {
+		t.Errorf("при ширине 1600 колонка %v, want %v", got, 1600-rest)
+	}
+	u.table.SetColumnWidth(last, 500)
+	u.update()
+	if got := width(); got != 500 {
+		t.Errorf("update изменил ширину: %v, want 500", got)
+	}
+	w.Resize(fyne.NewSize(900, 400))
+	if got := width(); got != columns[last].width {
+		t.Errorf("при ширине 900 колонка %v, want %v", got, columns[last].width)
+	}
+
+	// Остаток считается от ширин, которые другим колонкам задали мышью.
+	for i, delta := range []float32{100, -100} {
+		u.table.SetColumnWidth(0, columns[0].width+delta)
+		window := float32(1600 + i*100)
+		w.Resize(fyne.NewSize(window, 400))
+		if got, want := width(), window-rest-delta; got != want {
+			t.Errorf("первая колонка изменена на %v: колонка пути %v, want %v", delta, got, want)
+		}
+	}
+}
+
+func TestTitleBar(t *testing.T) {
+	newTestApp(t)
+	u := newUI(nil)
+	presses := 0
+	content := u.content(func() { presses++ })
+	w := test.NewTempWindow(t, content)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(1180, 400))
+
+	var bar *titleBar
+	for _, o := range test.LaidOutObjects(content) {
+		if b, ok := o.(*titleBar); ok {
+			bar = b
+		}
+	}
+	if bar == nil {
+		t.Fatal("в окне нет шапки")
+	}
+	bar.MouseDown(&desktop.MouseEvent{Button: desktop.MouseButtonPrimary})
+	bar.MouseDown(&desktop.MouseEvent{Button: desktop.MouseButtonSecondary})
+	if presses != 1 {
+		t.Errorf("нажатий %d, want 1: окно тянут только левой кнопкой", presses)
+	}
+}
+
 func TestSortByHeader(t *testing.T) {
-	test.NewTempApp(t)
+	newTestApp(t)
 	u := newUI(nil)
 	w := test.NewTempWindow(t, u.table)
 	w.SetPadded(false)
@@ -367,7 +624,7 @@ func TestSortByHeader(t *testing.T) {
 		found := map[string]*header{}
 		for _, o := range test.LaidOutObjects(u.table) {
 			if h, ok := o.(*header); ok && h.Visible() {
-				found[h.Text] = h
+				found[h.button.Text] = h
 			}
 		}
 		return found
@@ -386,10 +643,10 @@ func TestSortByHeader(t *testing.T) {
 			icon = theme.MenuDropDownIcon()
 		}
 		for name, h := range all {
-			if name != title && h.Icon != nil {
+			if name != title && h.button.Icon != nil {
 				t.Errorf("лишний индикатор у «%s»", name)
 			}
-			if name == title && (h.Icon == nil || h.Icon.Name() != icon.Name()) {
+			if name == title && (h.button.Icon == nil || h.button.Icon.Name() != icon.Name()) {
 				t.Errorf("неверный индикатор у «%s»", name)
 			}
 			if h.MinSize().Width > h.Size().Width {
@@ -429,7 +686,7 @@ func TestSortByHeader(t *testing.T) {
 
 // Сортировка возвращает к первой строке и не меняет горизонтальную прокрутку.
 func TestSortScrollsToTop(t *testing.T) {
-	test.NewTempApp(t)
+	newTestApp(t)
 	u := newUI(nil)
 	w := test.NewTempWindow(t, u.table)
 	w.Resize(fyne.NewSize(700, 400))
