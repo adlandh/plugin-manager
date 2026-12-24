@@ -69,4 +69,4 @@ UI tests use Fyne's headless `test` package (`test.NewTempApp`), so they need no
 
 ## Specs
 
-`openspec/specs/plugin-inventory/spec.md` describes the required behaviour; update it when behaviour changes. Artifacts are written in Russian, but structural headings and SHALL/MUST stay in English (`openspec/config.yaml`). `openspec/changes` is gitignored, so in-progress changes exist only locally.
+`openspec/specs/` describes the required behaviour (`plugin-inventory`: the plugin list, `app-bundle`: the app icon); update it when behaviour changes. Artifacts are written in Russian, but structural headings and SHALL/MUST stay in English (`openspec/config.yaml`). `openspec/changes` is gitignored, so in-progress changes exist only locally.
