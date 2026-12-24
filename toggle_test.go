@@ -202,6 +202,18 @@ func TestTogglePluginAsAdmin(t *testing.T) {
 	}
 }
 
+// Имя заняли, пока было открыто окно пароля: причина та же, что и без пароля.
+func TestRenameAsAdminNameTaken(t *testing.T) {
+	stubOsascript(t, "33:214: execution error: The command exited with a non-zero status. (1)", errors.New("exit status 1"))
+	path := filepath.Join(t.TempDir(), "Synth.component")
+	makeBundle(t, path+".disabled", nil)
+
+	err := renameAsAdmin(path, path+".disabled")
+	if err == nil || !strings.Contains(err.Error(), "имя Synth.component.disabled занято") {
+		t.Errorf("ошибка %v, want причину «имя занято»", err)
+	}
+}
+
 // Настоящий osascript выполняет тот же скрипт, но без прав администратора и пароля.
 func TestRenameScript(t *testing.T) {
 	if _, err := os.Stat("/usr/bin/osascript"); err != nil {

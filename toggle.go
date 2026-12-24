@@ -56,7 +56,7 @@ func togglePlugin(path string) error {
 	}
 
 	if _, err := os.Lstat(target); err == nil {
-		return fmt.Errorf("не удалось переименовать %s: имя %s занято", path, filepath.Base(target))
+		return errTaken(path, target)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("не удалось переименовать плагин: %w", err)
 	}
@@ -73,6 +73,10 @@ func togglePlugin(path string) error {
 	return nil
 }
 
+func errTaken(path, target string) error {
+	return fmt.Errorf("не удалось переименовать %s: имя %s занято", path, filepath.Base(target))
+}
+
 func renameAsAdmin(path, target string) error {
 	out, err := osascript(renameScript, path, target)
 
@@ -81,6 +85,10 @@ func renameAsAdmin(path, target string) error {
 		return nil
 	case strings.HasSuffix(out, "(-128)"): // текст отмены зависит от языка macOS, код — нет
 		return errCanceled
+	}
+
+	if _, statErr := os.Lstat(target); statErr == nil {
+		return errTaken(path, target) // имя заняли, пока было открыто окно пароля
 	}
 
 	return fmt.Errorf("не удалось переименовать %s с правами администратора: %w: %s", path, err, out)

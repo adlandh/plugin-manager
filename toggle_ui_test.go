@@ -212,6 +212,31 @@ func TestToggleFromMenu(t *testing.T) {
 	})
 }
 
+// Одноимённые Audio Units из одного файла тоже названы: выключатся все.
+func TestConfirmDisableSameNames(t *testing.T) {
+	newTestApp(t)
+	u := newUI(nil)
+	u.window = test.NewTempWindow(t, u.table)
+
+	for _, vendor := range []string{"Vendor A", "Vendor B"} {
+		p := Plugin{Name: "Synth", Vendor: "Vendor A", Format: "AU", Path: "/a/Synth.component"}
+		other := p
+		other.Vendor = vendor
+		u.all = []Plugin{p, other, {Name: "Solo", Format: "AU", Path: "/a/Solo.component"}}
+		u.confirmDisable(p)
+
+		var text string
+		for _, o := range test.LaidOutObjects(u.window.Canvas().Overlays().Top()) {
+			if label, ok := o.(*widget.Label); ok {
+				text += label.Text
+			}
+		}
+		if !strings.Contains(text, "несколько плагинов: «Synth», «Synth».") {
+			t.Errorf("второй производитель %s: вопрос %q, want оба плагина", vendor, text)
+		}
+	}
+}
+
 // scanStates возвращает состояния плагинов на диске.
 func scanStates(u *ui) string {
 	plugins, _ := scan(u.roots)

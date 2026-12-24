@@ -350,15 +350,15 @@ func (u *ui) showMenu(e *fyne.PointEvent) {
 
 // confirmDisable спрашивает, выключить ли плагин, и называет все Audio Units из его файла.
 func (u *ui) confirmDisable(p Plugin) {
-	names := []string{"«" + p.Name + "»"}
+	var names []string // одинаковые имена остаются: в таблице это тоже разные строки
 
 	for _, other := range u.all {
-		if other.Path == p.Path && other.Name != p.Name {
+		if other.Path == p.Path {
 			names = append(names, "«"+other.Name+"»")
 		}
 	}
 
-	text := names[0] + " исчезнет из GarageBand и всех других программ с Audio Units, " +
+	text := "«" + p.Name + "» исчезнет из GarageBand и всех других программ с Audio Units, " +
 		"а проекты с ним откроются без него."
 	if len(names) > 1 {
 		text = "В одном файле лежит несколько плагинов: " + strings.Join(names, ", ") + ". " +
