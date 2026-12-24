@@ -71,3 +71,11 @@ UI tests use Fyne's headless `test` package (`test.NewTempApp`), so they need no
 ## Specs
 
 `openspec/specs/` describes the required behaviour (`plugin-inventory`: the plugin list, `app-bundle`: the app icon); update it when behaviour changes. Artifacts are written in Russian, but structural headings and SHALL/MUST stay in English (`openspec/config.yaml`). `openspec/changes` is gitignored, so in-progress changes exist only locally.
+
+## Linear
+
+When a change comes from a Linear issue, keep the issue status in step with the work:
+
+- **In Progress**: once the spec is written and implementation starts, as the very first step, before any code changes. Writing the spec alone does not change the status.
+- **In Review**: right after the PR is created.
+- **Done**: after the PR is merged, not before.
