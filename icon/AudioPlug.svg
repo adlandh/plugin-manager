@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Audio Plug</title>
+  <desc>Original macOS-style app icon: a violet audio jack on a graphite squircle.</desc>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#35333e"/><stop offset=".48" stop-color="#1d1b25"/><stop offset="1" stop-color="#100e18"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#6c687b"/><stop offset=".5" stop-color="#2e293b"/><stop offset="1" stop-color="#15121d"/>
+    </linearGradient>
+    <radialGradient id="ambient" cx=".58" cy=".43" r=".65">
+      <stop stop-color="#8d3aff" stop-opacity=".32"/><stop offset=".6" stop-color="#472072" stop-opacity=".13"/><stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#f3eaff"/><stop offset=".15" stop-color="#bbafcc"/><stop offset=".42" stop-color="#f1e7fa"/><stop offset=".64" stop-color="#8b7b9d"/><stop offset="1" stop-color="#4f405f"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#d7b4ff"/><stop offset=".12" stop-color="#a56aff"/><stop offset=".42" stop-color="#7941cf"/><stop offset=".66" stop-color="#5930a1"/><stop offset="1" stop-color="#2e185b"/>
+    </linearGradient>
+    <linearGradient id="collar" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#f1d3ff"/><stop offset=".34" stop-color="#b87bff"/><stop offset=".65" stop-color="#7a39dc"/><stop offset="1" stop-color="#492388"/>
+    </linearGradient>
+    <linearGradient id="rubber" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#514161"/><stop offset=".45" stop-color="#2d203b"/><stop offset="1" stop-color="#1c1128"/>
+    </linearGradient>
+    <linearGradient id="cable" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#322340"/><stop offset=".52" stop-color="#4d3260"/><stop offset="1" stop-color="#a364f2"/>
+    </linearGradient>
+    <filter id="shadow" x="-40%" y="-50%" width="180%" height="210%"><feGaussianBlur stdDeviation="17"/></filter>
+    <filter id="glow" x="-75%" y="-100%" width="250%" height="300%"><feGaussianBlur stdDeviation="13"/></filter>
+    <clipPath id="tileclip"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  </defs>
+  <!-- Графитовая плитка с неярким внутренним кантом. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
+  <g clip-path="url(#tileclip)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#ambient)"/>
+    <rect x="103" y="103" width="818" height="818" rx="182" fill="none" stroke="url(#rim)" stroke-width="5"/>
+    <!-- Кабель продолжает диагональ штекера, затем загибается. -->
+    <path d="M388 616 C306 702 223 742 249 794 C267 829 335 829 384 804" stroke="#08060e" stroke-width="56" stroke-linecap="round" fill="none" opacity=".8" filter="url(#shadow)" transform="translate(0 13)"/>
+    <path d="M388 616 C306 702 223 742 249 794 C267 829 335 829 384 804" stroke="#16101f" stroke-width="43" stroke-linecap="round" fill="none"/>
+    <path d="M388 616 C306 702 223 742 249 794 C267 829 335 829 384 804" stroke="url(#cable)" stroke-width="32" stroke-linecap="round" fill="none"/>
+    <path d="M377 620 C299 704 233 747 254 787 C272 821 331 822 378 798" stroke="#b585f2" stroke-opacity=".32" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <!-- Штекер нарисован горизонтально и повёрнут вверх по диагонали. -->
+    <g transform="translate(517 480) rotate(-45)">
+      <g opacity=".8" filter="url(#shadow)" transform="translate(0 20)" fill="#08040f">
+        <rect x="-271" y="-92" width="385" height="184" rx="40"/><path d="M95-56 H302 L363-15 Q375 0 363 15 L302 56 H95Z"/>
+      </g>
+      <!-- Резиновая защита кабеля от перегиба. -->
+      <path d="M-294-35 H-259 Q-246-35-239-48 L-220-63 H-184 V63 H-220 L-239 48 Q-246 35-259 35 H-294 Q-312 35-312 17 V-17 Q-312-35-294-35Z" fill="url(#rubber)" stroke="#181021" stroke-width="4"/>
+      <path d="M-274-35 V35 M-255-39 V39 M-236-53 V53" stroke="#191126" stroke-width="7" opacity=".7"/>
+      <!-- Серебристый контакт TRS с изолирующими кольцами. -->
+      <path d="M66-59 H292 L350-25 371-6 Q376 0 371 6 L350 25 292 59 H66Z" fill="url(#metal)" stroke="#5d4b77" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M150-59 H170 V59 H150Z M228-59 H248 V59 H228Z" fill="#211831"/>
+      <path d="M150-57 H155 V57 H150Z M228-57 H233 V57 H228Z" fill="#9c80b9" opacity=".65"/>
+      <path d="M106-45 H142 M178-45 H220 M256-45 H291 L340-17" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".48"/>
+      <!-- Фиолетовый корпус штекера. -->
+      <rect x="-214" y="-88" width="328" height="176" rx="38" fill="url(#body)" stroke="#38205a" stroke-width="4"/>
+      <rect x="-207" y="-81" width="314" height="162" rx="32" fill="none" stroke="#e9c9ff" stroke-opacity=".29" stroke-width="3"/>
+      <rect x="-198" y="-82" width="34" height="164" rx="13" fill="url(#collar)" stroke="#6439ad" stroke-width="2"/>
+      <rect x="67" y="-89" width="50" height="178" rx="16" fill="#a362ff" opacity=".7" filter="url(#glow)"/>
+      <rect x="67" y="-89" width="50" height="178" rx="16" fill="url(#collar)" stroke="#7841c1" stroke-width="2"/>
+      <path d="M78-72 V72" stroke="#f2d5ff" stroke-opacity=".7" stroke-width="5" stroke-linecap="round"/>
+      <path d="M-143-70 H49" stroke="#f0d7ff" stroke-opacity=".57" stroke-width="5" stroke-linecap="round"/>
+      <!-- Рельефный светящийся знак звуковой волны. -->
+      <path d="M-124 0 H-105 L-91-22 -72 22 -52-38 -32 38 -12-18 2 0 H26" stroke="#261146" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 3)" opacity=".6"/>
+      <path d="M-124 0 H-105 L-91-22 -72 22 -52-38 -32 38 -12-18 2 0 H26" stroke="#d6b1ff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

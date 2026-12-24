@@ -26,6 +26,19 @@ The repo has no golangci-lint config of its own: the linter picks up the shared 
 
 `Plugin Manager.app` is ad-hoc signed and meant for the machine it was built on. `CFBundleIdentifier` in `Info.plist` must match the ID in `app.NewWithID`.
 
+The app icon source is `icon/AudioPlug.svg`; the PNG and ICNS next to it are generated and committed, so building the app needs no extra tools. Keep the tile at 824×824 with a 100 px margin on the 1024 canvas: macOS 26+ shrinks any other shape onto a grey plate. After editing the SVG, regenerate both (needs `brew install librsvg`):
+
+```bash
+rsvg-convert icon/AudioPlug.svg -o icon/AudioPlug.png
+iconset="$(mktemp -d)/AudioPlug.iconset"
+mkdir "$iconset"
+for pt in 16 32 128 256 512; do
+  rsvg-convert -w $pt -h $pt icon/AudioPlug.svg -o "$iconset/icon_${pt}x${pt}.png"
+  rsvg-convert -w $((pt * 2)) -h $((pt * 2)) icon/AudioPlug.svg -o "$iconset/icon_${pt}x${pt}@2x.png"
+done
+iconutil -c icns "$iconset" -o icon/AudioPlug.icns
+```
+
 ## Language
 
 UI strings, code comments, error messages, subtest names, README and OpenSpec artifacts are in Russian. Identifiers, including top-level `Test…` functions, are in English, and so are commit messages (conventional commits).
@@ -56,4 +69,4 @@ UI tests use Fyne's headless `test` package (`test.NewTempApp`), so they need no
 
 ## Specs
 
-`openspec/specs/plugin-inventory/spec.md` describes the required behaviour; update it when behaviour changes. Artifacts are written in Russian, but structural headings and SHALL/MUST stay in English (`openspec/config.yaml`). `openspec/changes` is gitignored, so in-progress changes exist only locally.
+`openspec/specs/` describes the required behaviour (`plugin-inventory`: the plugin list, `app-bundle`: the app icon); update it when behaviour changes. Artifacts are written in Russian, but structural headings and SHALL/MUST stay in English (`openspec/config.yaml`). `openspec/changes` is gitignored, so in-progress changes exist only locally.
