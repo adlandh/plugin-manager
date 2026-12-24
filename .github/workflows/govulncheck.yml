@@ -14,9 +14,12 @@ permissions:
 
 jobs:
   govulncheck:
-    runs-on: macos-latest
+    # macOS runners can queue for over 15 minutes. The Linux build is scanned, so darwin-only code is not covered.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Fyne uses cgo: without these headers govulncheck cannot load the packages.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev
       # Scan with the current stable toolchain: go.mod's exact minimum would report fixed stdlib CVEs.
       - uses: actions/setup-go@v7
         with:
