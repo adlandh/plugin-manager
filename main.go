@@ -191,16 +191,20 @@ func (u *ui) showMenu(e *fyne.PointEvent) {
 }
 
 func (u *ui) openDir(dir string) {
-	if err := fyne.CurrentApp().OpenURL(&url.URL{Scheme: "file", Path: dir}); err != nil {
-		u.status.SetText(fmt.Sprintf("Не удалось открыть папку %s: %v", dir, err))
+	err := fyne.CurrentApp().OpenURL(&url.URL{Scheme: "file", Path: dir})
+
+	u.updateStatus() // убирает ошибку прошлого открытия
+
+	if err != nil {
+		u.status.SetText(fmt.Sprintf("%s\nНе удалось открыть папку %s: %v", u.status.Text, dir, err))
 	}
 }
 
 // rescan сканирует папки в фоне. Вызывать из потока Fyne.
 func (u *ui) rescan() {
 	u.refresh.Disable()
+	u.updateStatus()
 
-	u.status.SetText("Сканирование…")
 	go func() {
 		plugins, errs := scan(u.roots)
 
@@ -232,9 +236,8 @@ func (u *ui) update() {
 	u.table.Resize(size.AddWidthHeight(0, 1))
 	u.table.Resize(size)
 
-	scanning := u.refresh.Disabled()
 	switch {
-	case len(u.all) == 0 && scanning:
+	case len(u.all) == 0 && u.refresh.Disabled():
 		u.message.SetText("") // результата ещё нет
 	case len(u.all) == 0:
 		u.message.SetText("Плагины не найдены")
@@ -244,8 +247,14 @@ func (u *ui) update() {
 		u.message.SetText("")
 	}
 
-	if scanning {
-		return // строку состояния обновит завершившееся сканирование
+	u.updateStatus()
+}
+
+// updateStatus показывает ход сканирования либо его итог: число плагинов и ошибки.
+func (u *ui) updateStatus() {
+	if u.refresh.Disabled() {
+		u.status.SetText("Сканирование…")
+		return
 	}
 
 	status := fmt.Sprintf("Плагинов: %d", len(u.shown))

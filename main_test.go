@@ -183,8 +183,28 @@ func TestContextMenu(t *testing.T) {
 	a.err = errors.New("exit status 1")
 	rightClick(20, rowY(0))
 	choose("Открыть в Finder")
-	if want := "Не удалось открыть папку /other: exit status 1"; u.status.Text != want {
+	if want := "Плагинов: 1\nНе удалось открыть папку /other: exit status 1"; u.status.Text != want {
 		t.Errorf("status = %q, want %q", u.status.Text, want)
+	}
+
+	// Успешное открытие убирает прошлую ошибку.
+	a.err = nil
+	rightClick(20, rowY(0))
+	choose("Открыть в Finder")
+	if u.status.Text != "Плагинов: 1" {
+		t.Errorf("после успешного открытия status = %q", u.status.Text)
+	}
+
+	// То же во время сканирования.
+	u.refresh.Disable()
+	a.err = errors.New("exit status 1")
+	rightClick(20, rowY(0))
+	choose("Открыть в Finder")
+	a.err = nil
+	rightClick(20, rowY(0))
+	choose("Открыть в Finder")
+	if u.status.Text != "Сканирование…" {
+		t.Errorf("во время сканирования status = %q", u.status.Text)
 	}
 }
 
