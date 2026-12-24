@@ -18,6 +18,7 @@ import (
 var columns = []struct {
 	value   func(Plugin) string
 	compare func(a, b string) int
+	show    func(string) string // вид известного значения в ячейке, nil — без изменений
 	title   string
 	width   float32
 }{
@@ -25,6 +26,10 @@ var columns = []struct {
 	{title: "Производитель", width: 190, value: func(p Plugin) string { return p.Vendor }, compare: compareText},
 	{title: "Формат", width: 100, value: func(p Plugin) string { return p.Format }, compare: compareText},
 	{title: "Версия", width: 110, value: func(p Plugin) string { return p.Version }, compare: compareVersion},
+	{
+		title: "Размер", width: 100, value: func(p Plugin) string { return p.Size }, compare: compareVersion,
+		show: formatSize,
+	},
 	{title: "Путь", width: 620, value: func(p Plugin) string { return p.Path }, compare: compareText},
 }
 
@@ -109,9 +114,13 @@ func newUI(roots []Root) *ui {
 			return label
 		},
 		UpdateCell: func(id widget.TableCellID, cell fyne.CanvasObject) {
-			text := columns[id.Col].value(u.shown[id.Row])
+			c := columns[id.Col]
+
+			text := c.value(u.shown[id.Row])
 			if text == "" {
 				text = "—"
+			} else if c.show != nil {
+				text = c.show(text)
 			}
 
 			if label, ok := cell.(*widget.Label); ok {

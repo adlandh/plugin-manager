@@ -1,9 +1,11 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -153,6 +155,100 @@ func TestScanUnreadable(t *testing.T) {
 	}
 	if len(errs) != 2 || !strings.Contains(errs[0].Error(), "locked") || !strings.Contains(errs[1].Error(), "Link.vst3") {
 		t.Errorf("errs = %v, want ошибки про locked и Link.vst3", errs)
+	}
+}
+
+func TestScanSize(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	write := func(size int, path ...string) {
+		t.Helper()
+		file := filepath.Join(path...)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, make([]byte, size), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, path string) {
+		t.Helper()
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want map[string]string) {
+		t.Helper()
+		plugins, errs := scan([]Root{{dir, "AU", ".component"}})
+		if len(errs) != 0 {
+			t.Errorf("errs = %v, want пусто", errs)
+		}
+		got := map[string]string{}
+		for _, p := range plugins {
+			got[p.Name] = p.Size
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("размеры %v, want %v", got, want)
+		}
+	}
+
+	write(1000, dir, "Deep.component", "top")
+	write(500, dir, "Deep.component", "Contents", "MacOS", "bin")
+	write(70, dir, "Near.component", "file")
+	makeBundle(t, filepath.Join(dir, "Empty.component"), nil)
+	// Ссылки внутри плагина на файл и каталог в размер не входят.
+	write(9000, outside, "library", "samples")
+	link(filepath.Join(outside, "library"), filepath.Join(dir, "Near.component", "library"))
+	link(filepath.Join(outside, "library", "samples"), filepath.Join(dir, "Near.component", "samples"))
+	// Плагин, который сам является ссылкой.
+	write(300, outside, "Real.component", "file")
+	link(filepath.Join(outside, "Real.component"), filepath.Join(dir, "Linked.component"))
+
+	info := encode(t, plist.XMLFormat, map[string]any{
+		"AudioComponents": []any{map[string]any{"name": "V: One"}, map[string]any{"name": "V: Two"}}})
+	makeBundle(t, filepath.Join(dir, "Multi.component"), info)
+	multi := strconv.Itoa(len(info))
+
+	want := map[string]string{
+		"Deep": "1500", "Near": "70", "Empty": "0", "Linked": "300", "One": multi, "Two": multi,
+	}
+	check(want)
+
+	// Повторное сканирование видит новый размер.
+	write(80, dir, "Near.component", "file")
+	want["Near"] = "80"
+	check(want)
+}
+
+// Размер плагина, который прочитан не полностью, неизвестен.
+func TestScanSizeUnreadable(t *testing.T) {
+	dir := t.TempDir()
+	makeBundle(t, filepath.Join(dir, "Good.vst3"), []byte("12345"))
+	makeBundle(t, filepath.Join(dir, "Bad.vst3"), []byte("12345"))
+	locked := filepath.Join(dir, "Bad.vst3", "Contents", "locked")
+	if err := os.Mkdir(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadDir(locked); err == nil {
+		t.Skip("права процесса позволяют читать папку с режимом 000")
+	}
+
+	plugins, errs := scan([]Root{{dir, "VST3", ".vst3"}})
+	if names(plugins) != "Bad Good" || plugins[0].Size != "" || plugins[1].Size != "5" {
+		t.Errorf("plugins = %+v, want Bad без размера и Good с размером 5", plugins)
+	}
+	if len(errs) != 1 || !strings.Contains(errs[0].Error(), locked) {
+		t.Errorf("errs = %v, want одну ошибку про %s", errs, locked)
+	}
+}
+
+func TestFormatSize(t *testing.T) {
+	for size, want := range map[string]string{
+		"0": "0 Б", "999": "999 Б", "1000": "1,0 КБ", "999949": "999,9 КБ", "999950": "1,0 МБ", "999999": "1,0 МБ",
+		"7480000": "7,5 МБ", "999999999": "1,0 ГБ", "1200000000": "1,2 ГБ", "1234500000000": "1234,5 ГБ",
+	} {
+		if got := formatSize(size); got != want {
+			t.Errorf("formatSize(%s) = %q, want %q", size, got, want)
+		}
 	}
 }
 

@@ -86,6 +86,27 @@ func TestSelectedPath(t *testing.T) {
 	}
 }
 
+func TestSizeCell(t *testing.T) {
+	test.NewTempApp(t)
+	u := newUI(nil)
+	u.all = []Plugin{{Name: "Alpha", Size: "7480000"}, {Name: "Beta"}, {Name: "Gamma", Size: "0"}}
+	u.update()
+
+	col := -1
+	for i, c := range columns {
+		if c.title == "Размер" {
+			col = i
+		}
+	}
+	for row, want := range []string{"7,5 МБ", "—", "0 Б"} {
+		cell := widget.NewLabel("")
+		u.table.UpdateCell(widget.TableCellID{Row: row, Col: col}, cell)
+		if cell.Text != want {
+			t.Errorf("строка %d: %q, want %q", row, cell.Text, want)
+		}
+	}
+}
+
 // urlApp подменяет открытие адресов, чтобы тесты не запускали Finder.
 type urlApp struct {
 	fyne.App
@@ -150,7 +171,7 @@ func TestContextMenu(t *testing.T) {
 	check(0)
 	rightClick(20, rowY(0)) // уже выделенная ячейка
 	check(0)
-	rightClick(700, rowY(1)) // другая строка, последняя колонка
+	rightClick(700, rowY(1)) // другая строка и другая колонка
 	check(1)
 
 	for name, y := range map[string]float32{"заголовок": 5, "пустое место": rowY(2)} {
@@ -217,8 +238,8 @@ func TestSortByHeader(t *testing.T) {
 
 	// Порядок по названию, как после scan.
 	u.all = []Plugin{
-		{Name: "Alpha", Vendor: "V2", Format: "VST3", Version: "10.0", Path: "/3"},
-		{Name: "Beta", Vendor: "V1", Format: "VST3", Version: "9.0", Path: "/1"},
+		{Name: "Alpha", Vendor: "V2", Format: "VST3", Version: "10.0", Size: "1200000000", Path: "/3"},
+		{Name: "Beta", Vendor: "V1", Format: "VST3", Version: "9.0", Size: "900000", Path: "/1"},
 		{Name: "Gamma", Vendor: "V3", Format: "AU", Version: "", Path: "/2"},
 	}
 	u.update()
@@ -270,6 +291,7 @@ func TestSortByHeader(t *testing.T) {
 		{"Производитель", "Beta Alpha Gamma", "Gamma Alpha Beta"},
 		{"Формат", "Gamma Alpha Beta", "Alpha Beta Gamma"},
 		{"Путь", "Beta Gamma Alpha", "Alpha Gamma Beta"},
+		{"Размер", "Beta Alpha Gamma", "Alpha Beta Gamma"},
 		{"Версия", "Beta Alpha Gamma", "Alpha Beta Gamma"},
 	} {
 		tap(tt.title)
