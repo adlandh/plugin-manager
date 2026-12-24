@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
   <title id="title">Музыкальные плагины вашего Mac в одной таблице</title>
-  <desc id="desc">Рисунок окна Plugin Manager: переключатель темы, поиск, фильтр по формату, таблица плагинов форматов AU, VST3, CLAP, AAX и VST, отсортированная по названию, под ней название и полный путь выбранного плагина. Данные условные.</desc>
+  <desc id="desc">Рисунок окна Plugin Manager: переключатель темы, поиск, фильтр по формату, таблица плагинов форматов AU, VST3, CLAP, AAX и VST с колонкой состояния, отсортированная по названию, под ней название и полный путь выбранного плагина. Данные условные.</desc>
   <defs>
     <clipPath id="window-clip"><rect width="1088" height="440" rx="14"/></clipPath>
   </defs>
@@ -58,27 +58,28 @@
 
     <g id="table-header" font-weight="600">
       <text x="20" y="133">Название</text>
-      <text x="236" y="133">Производитель</text>
-      <text x="420" y="133">Формат</text>
-      <text x="544" y="133">Версия</text>
-      <text x="652" y="133">Размер</text>
-      <text x="776" y="133">Путь</text>
+      <text x="182" y="133">Производитель</text>
+      <text x="348" y="133">Формат</text>
+      <text x="462" y="133">Состояние</text>
+      <text x="588" y="133">Версия</text>
+      <text x="676" y="133">Размер</text>
+      <text x="788" y="133">Путь</text>
       <path d="M116 130l7-8 7 8z"/>
     </g>
 
-    <path id="grid" d="M0 194H1088M0 240H1088M0 286H1088M0 332H1088M0 378H1088M224 104V148M408 104V148M532 104V148M640 104V148M764 104V148" stroke="#DEDFE4" fill="none"/>
+    <path id="grid" d="M0 194H1088M0 240H1088M0 286H1088M0 332H1088M0 378H1088M170 104V148M336 104V148M450 104V148M576 104V148M664 104V148M776 104V148" stroke="#DEDFE4" fill="none"/>
 
     <g id="rows">
-      <rect x="420" y="156" width="66" height="30" rx="6" fill="#BFEADF"/>
-      <text y="178"><tspan x="20">Amber Delay</tspan><tspan x="236">Northlamp</tspan><tspan x="453" text-anchor="middle" fill="#0B5F55">AU</tspan><tspan x="544">2.1.0</tspan><tspan x="652">43,9 МБ</tspan><tspan x="776" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Audio/Plug-Ins…</tspan></text>
-      <rect x="420" y="202" width="66" height="30" rx="6" fill="#BFEADF"/>
-      <text y="224"><tspan x="20">Amber Delay</tspan><tspan x="236">northlamp</tspan><tspan x="453" text-anchor="middle" fill="#0B5F55">VST3</tspan><tspan x="544">2.1.0</tspan><tspan x="652">38,2 МБ</tspan><tspan x="776" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Audio/Plug-Ins…</tspan></text>
-      <rect x="420" y="248" width="66" height="30" rx="6" fill="#A9E3D4"/>
-      <text y="270"><tspan x="20">Basalt Comp</tspan><tspan x="236">oakfold</tspan><tspan x="453" text-anchor="middle" fill="#0B5F55">CLAP</tspan><tspan x="544">1.4.2</tspan><tspan x="652">7,5 МБ</tspan><tspan x="776" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Users/me/Library/Audio…</tspan></text>
-      <rect x="420" y="294" width="66" height="30" rx="6" fill="#BFEADF"/>
-      <text y="316"><tspan x="20">Cinder EQ</tspan><tspan x="236">oakfold</tspan><tspan x="453" text-anchor="middle" fill="#0B5F55">AAX</tspan><tspan x="544">3.0</tspan><tspan x="652">112,4 МБ</tspan><tspan x="776" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Application Su…</tspan></text>
-      <rect x="420" y="340" width="66" height="30" rx="6" fill="#BFEADF"/>
-      <text y="362"><tspan x="20">Drift Chorus</tspan><tspan x="236">—</tspan><tspan x="453" text-anchor="middle" fill="#0B5F55">VST</tspan><tspan x="544">—</tspan><tspan x="652">960,0 КБ</tspan><tspan x="776" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Audio/Plug-Ins…</tspan></text>
+      <rect x="348" y="156" width="66" height="30" rx="6" fill="#BFEADF"/>
+      <text y="178"><tspan x="20">Amber Delay</tspan><tspan x="182">Northlamp</tspan><tspan x="381" text-anchor="middle" fill="#0B5F55">AU</tspan><tspan x="462">Выключен</tspan><tspan x="588">2.1.0</tspan><tspan x="676">43,9 МБ</tspan><tspan x="788" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Audio/Plug-Ins…</tspan></text>
+      <rect x="348" y="202" width="66" height="30" rx="6" fill="#BFEADF"/>
+      <text y="224"><tspan x="20">Amber Delay</tspan><tspan x="182">northlamp</tspan><tspan x="381" text-anchor="middle" fill="#0B5F55">VST3</tspan><tspan x="462">Включён</tspan><tspan x="588">2.1.0</tspan><tspan x="676">38,2 МБ</tspan><tspan x="788" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Audio/Plug-Ins…</tspan></text>
+      <rect x="348" y="248" width="66" height="30" rx="6" fill="#A9E3D4"/>
+      <text y="270"><tspan x="20">Basalt Comp</tspan><tspan x="182">oakfold</tspan><tspan x="381" text-anchor="middle" fill="#0B5F55">CLAP</tspan><tspan x="462">Включён</tspan><tspan x="588">1.4.2</tspan><tspan x="676">7,5 МБ</tspan><tspan x="788" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Users/me/Library/Audio…</tspan></text>
+      <rect x="348" y="294" width="66" height="30" rx="6" fill="#BFEADF"/>
+      <text y="316"><tspan x="20">Cinder EQ</tspan><tspan x="182">oakfold</tspan><tspan x="381" text-anchor="middle" fill="#0B5F55">AAX</tspan><tspan x="462">Включён</tspan><tspan x="588">3.0</tspan><tspan x="676">112,4 МБ</tspan><tspan x="788" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Application Su…</tspan></text>
+      <rect x="348" y="340" width="66" height="30" rx="6" fill="#BFEADF"/>
+      <text y="362"><tspan x="20">Drift Chorus</tspan><tspan x="182">—</tspan><tspan x="381" text-anchor="middle" fill="#0B5F55">VST</tspan><tspan x="462">Включён</tspan><tspan x="588">—</tspan><tspan x="676">960,0 КБ</tspan><tspan x="788" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="17">/Library/Audio/Plug-Ins…</tspan></text>
     </g>
 
     <g id="footer">

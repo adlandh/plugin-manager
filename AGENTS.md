@@ -2,7 +2,7 @@
 
 This file provides guidance to AI coding agents when working with code in this repository.
 
-A macOS desktop app (Go + Fyne) that lists installed audio plugins (AU, VST, VST3, CLAP, AAX). It only reads plugin files: it never loads or runs plugin code. The only thing it writes is its own Fyne preferences.
+A macOS desktop app (Go + Fyne) that lists installed audio plugins (AU, VST, VST3, CLAP, AAX). It never loads or runs plugin code and never changes, replaces or deletes plugin contents. It writes only two things: its own Fyne preferences and, when the user disables or enables an AU, the file name of that AU.
 
 ## Commands
 
@@ -48,6 +48,7 @@ UI strings, code comments, error messages, subtest names, README and OpenSpec ar
 One `main` package:
 
 - `scan.go`: scanning, filtering, sorting and formatting, no Fyne dependency.
+- `toggle.go`: disabling and enabling an AU by renaming it, no Fyne dependency.
 - `main.go`: window state and layout.
 - `widgets.go`: table cell and header, title bar, buttons.
 - `theme.go`: colour palette and icons.
@@ -57,8 +58,8 @@ Data flow: `defaultRoots()` → `scan()` → `ui.all` → `filter()` → `sortBy
 
 Things that span both files:
 
-- **Threading.** `rescan()` runs `scan` in a goroutine and hands the result back through `fyne.Do`. `ui` fields may only change on the Fyne thread. `compareVersion` is also Fyne-thread only, because its collator keeps internal buffers.
-- **"Scanning" state** is `u.refresh.Disabled()`; there is no separate flag. While it is set, `updateStatus()` shows only the scanning text and hides `u.problems`, the label with errors.
+- **Threading.** `run()` performs an optional action (renaming an AU) and then `scan` in a goroutine and hands the result back through `fyne.Do`; `rescan()` is `run()` without an action. An error of the action joins the scan errors, so it stays visible until the next scan. `ui` fields may only change on the Fyne thread. `compareVersion` is also Fyne-thread only, because its collator keeps internal buffers.
+- **"Busy" state** (scanning or renaming) is `u.refresh.Disabled()`; there is no separate flag. While it is set, `updateStatus()` shows only `u.progress`, or the scanning text when that is empty, and hides `u.problems`, the label with errors.
 - **Sort order.** `scan` returns plugins ordered by name, and `sortBy` is stable, so the name order from `scan` is the tie-breaker for every column in both directions. Do not re-sort `ui.all` or make `sortBy` unstable.
 - **Unknown values** are empty strings in `Plugin`. The table renders them as `—`, and `sortBy` always puts them last. `Size` follows the same rule: it is a decimal byte count kept as a string, and `"0"` is a known size.
 - **Right click** is handled by `pluginTable`, not by the cells: Fyne sends every click to the deepest object that implements any tap interface, so a cell with `TappedSecondary` would swallow left clicks and break row selection.
@@ -71,7 +72,16 @@ Scanning rules that are easy to break:
 
 - An error in one folder is collected and shown in the status line, never aborts the walk. A missing root is not an error.
 - Bundles are not descended into when looking for plugins; only `bundleSize` walks their contents. Any error in there makes the size unknown and goes to the status line: never show a partial sum. A symlink to a bundle counts as a plugin, but the callback must return `nil` for it: `SkipDir` on a non-directory would skip its siblings.
+- A disabled AU is a `.component` whose file name ends with `.disabled` (`disabledSuffix`, any letter case): macOS stops registering it as an Audio Unit. `cutDisabled` is the only place that recognises the suffix, and only for the `AU` format, so `Synth.vst3.disabled` is not a plugin. `Plugin.Path` keeps the suffix; the name taken from the file name does not. The file name is the only record of the state.
 - One `.component` can declare several Audio Units, giving several rows with the same path. AU vendor comes from the `Vendor: Name` component name; otherwise vendor is the second part of `CFBundleIdentifier`.
+
+Renaming rules (`toggle.go`):
+
+- `togglePlugin` adds or removes `disabledSuffix` in the same folder. It refuses when the new name is taken, even by a dangling symlink: never overwrite. A symlinked plugin is renamed itself, its target stays untouched.
+- It tries `os.Rename` first and asks for administrator rights only on `fs.ErrPermission`, through `osascript`; the password dialog belongs to macOS. This is the usual case: `/Library/Audio/Plug-Ins/Components` belongs to root.
+- `renameScript` runs as root, so it must stay a constant. Pass paths only as arguments and quote them with `quoted form of`; never build the script from a path. It checks again that the new name is free, because `mv` would move the plugin into an existing directory.
+- A closed password dialog is recognised by the code `-128`, not by its localised text, and comes back as `errCanceled`, which is not shown to the user.
+- Tests replace the `osascript` variable, so they never ask for a password. `TestRenameScript` runs the real script without administrator rights.
 
 The double `Resize` in `update()` works around a Fyne 2.8.5 bug in `ScrollToTop`; `TestSortScrollsToTop` covers it.
 

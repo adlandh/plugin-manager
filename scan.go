@@ -22,7 +22,12 @@ type Plugin struct {
 	Name, Vendor, Format, Version, Path string
 
 	Size string // число байтов
+
+	Disabled bool // выключен суффиксом disabledSuffix
 }
+
+// disabledSuffix в конце имени файла AU скрывает его от macOS, а значит, и от GarageBand.
+const disabledSuffix = ".disabled"
 
 // Root — папка, в которой ищутся плагины одного формата.
 type Root struct {
@@ -100,7 +105,7 @@ func scanRoot(root Root) ([]Plugin, []error) {
 			return nil
 		}
 
-		ok, err := isBundle(path, d, root.Ext)
+		ok, err := isBundle(path, d, root)
 		if err != nil {
 			errs = append(errs, err)
 		}
@@ -129,10 +134,20 @@ func scanRoot(root Root) ([]Plugin, []error) {
 	return plugins, errs
 }
 
-// isBundle сообщает, является ли запись плагином: каталогом с расширением ext
-// или ссылкой на существующий каталог.
-func isBundle(path string, d fs.DirEntry, ext string) (bool, error) {
-	if !strings.EqualFold(filepath.Ext(path), ext) {
+// cutDisabled отрезает от пути AU суффикс выключенного плагина и сообщает, был ли он.
+// Плагины других форматов приложение не выключает, их пути не меняются.
+func cutDisabled(path, format string) (string, bool) {
+	if ext := filepath.Ext(path); format == "AU" && strings.EqualFold(ext, disabledSuffix) {
+		return strings.TrimSuffix(path, ext), true
+	}
+
+	return path, false
+}
+
+// isBundle сообщает, является ли запись плагином: каталогом с расширением root.Ext,
+// в том числе выключенным, или ссылкой на существующий каталог.
+func isBundle(path string, d fs.DirEntry, root Root) (bool, error) {
+	if enabled, _ := cutDisabled(path, root.Format); !strings.EqualFold(filepath.Ext(enabled), root.Ext) {
 		return false, nil
 	}
 
@@ -195,11 +210,14 @@ func readBundle(path, format string) []Plugin {
 		}
 	}
 
+	enabled, disabled := cutDisabled(path, format)
+
 	base := Plugin{
-		Name:    cmp.Or(str(info, "CFBundleName"), strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))),
-		Format:  format,
-		Version: cmp.Or(str(info, "CFBundleShortVersionString"), str(info, "CFBundleVersion")),
-		Path:    path,
+		Name:     cmp.Or(str(info, "CFBundleName"), strings.TrimSuffix(filepath.Base(enabled), filepath.Ext(enabled))),
+		Format:   format,
+		Version:  cmp.Or(str(info, "CFBundleShortVersionString"), str(info, "CFBundleVersion")),
+		Path:     path,
+		Disabled: disabled,
 	}
 	if parts := strings.Split(str(info, "CFBundleIdentifier"), "."); len(parts) >= 3 {
 		base.Vendor = parts[1]
