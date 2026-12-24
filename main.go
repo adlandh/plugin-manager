@@ -8,10 +8,12 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -28,15 +30,25 @@ var columns = []struct {
 	tag     bool // показать значение плашкой
 	mono    bool // моноширинный шрифт
 }{
-	{title: "Название", width: 240, value: func(p Plugin) string { return p.Name }, compare: compareText},
-	{title: "Производитель", width: 185, value: func(p Plugin) string { return p.Vendor }, compare: compareText},
+	{title: "Название", width: 225, value: func(p Plugin) string { return p.Name }, compare: compareText},
+	{title: "Производитель", width: 180, value: func(p Plugin) string { return p.Vendor }, compare: compareText},
 	{title: "Формат", width: 110, value: func(p Plugin) string { return p.Format }, compare: compareText, tag: true},
+	{title: "Состояние", width: 130, value: state, compare: compareText},
 	{title: "Версия", width: 105, value: func(p Plugin) string { return p.Version }, compare: compareVersion},
 	{
 		title: "Размер", width: 105, value: func(p Plugin) string { return p.Size }, compare: compareVersion,
 		show: formatSize,
 	},
 	{title: "Путь", width: 300, value: func(p Plugin) string { return p.Path }, compare: compareText, mono: true},
+}
+
+// state возвращает состояние плагина для таблицы.
+func state(p Plugin) string {
+	if p.Disabled {
+		return "Выключен"
+	}
+
+	return "Включён"
 }
 
 const (
@@ -63,6 +75,7 @@ var formats = []string{"", "AU", "VST3", "VST", "CLAP", "AAX"}
 
 // ui хранит состояние окна. Поля меняются только в потоке Fyne.
 type ui struct {
+	window  fyne.Window // над ним открывается вопрос о выключении
 	search  *widget.Entry
 	themes  []*button // в порядке themeModes
 	formats []*button // в порядке formats
@@ -78,7 +91,8 @@ type ui struct {
 	status   *widget.Label   // число плагинов или ход сканирования
 	problems *widget.Label   // ошибки, скрыта без них
 
-	format string // действующий фильтр из formats
+	format   string // действующий фильтр из formats
+	progress string // что делается, пока refresh выключена; пусто — сканирование
 
 	roots []Root
 
@@ -313,13 +327,63 @@ func (u *ui) showMenu(e *fyne.PointEvent) {
 		return // заголовок, промежуток или пустое место
 	}
 
-	// Папка запоминается сразу: пока меню открыто, сканирование может заменить строки.
-	dir := filepath.Dir(u.shown[u.selected].Path)
+	// Плагин запоминается сразу: пока меню открыто, сканирование может заменить строки.
+	p := u.shown[u.selected]
+	dir := filepath.Dir(p.Path)
 	menu := fyne.NewMenu("",
 		fyne.NewMenuItem("Открыть в Finder", func() { u.openDir(dir) }),
 		fyne.NewMenuItem("Скопировать путь к папке", func() { fyne.CurrentApp().Clipboard().SetContent(dir) }),
 	)
+
+	if p.Format == "AU" {
+		item := fyne.NewMenuItem("Выключить", func() { u.confirmDisable(p) })
+		if p.Disabled {
+			item = fyne.NewMenuItem("Включить", func() { u.toggle(p) })
+		}
+
+		item.Disabled = u.refresh.Disabled()
+		menu.Items = append(menu.Items, item)
+	}
+
 	widget.ShowPopUpMenuAtPosition(menu, fyne.CurrentApp().Driver().CanvasForObject(u.table), e.AbsolutePosition)
+}
+
+// confirmDisable спрашивает, выключить ли плагин, и называет все Audio Units из его файла.
+func (u *ui) confirmDisable(p Plugin) {
+	var names []string // одинаковые имена остаются: в таблице это тоже разные строки
+
+	for _, other := range u.all {
+		if other.Path == p.Path {
+			names = append(names, "«"+other.Name+"»")
+		}
+	}
+
+	text := "«" + p.Name + "» исчезнет из GarageBand и всех других программ с Audio Units, " +
+		"а проекты с ним откроются без него."
+	if len(names) > 1 {
+		text = "В одном файле лежит несколько плагинов: " + strings.Join(names, ", ") + ". " +
+			"Все они исчезнут из GarageBand и всех других программ с Audio Units, " +
+			"а проекты с ними откроются без них."
+	}
+
+	question := dialog.NewConfirm("Выключить плагин?", text+" Перед выключением закройте эти программы.",
+		func(yes bool) {
+			if yes {
+				u.toggle(p)
+			}
+		}, u.window)
+	question.SetConfirmText("Выключить")
+	question.SetDismissText("Отмена")
+	question.Show()
+}
+
+// toggle выключает или включает плагин в фоне и обновляет список.
+func (u *ui) toggle(p Plugin) {
+	if u.refresh.Disabled() {
+		return // пока меню или вопрос были открыты, началась другая работа
+	}
+
+	u.run("Переключение плагина…", func() error { return togglePlugin(p.Path) })
 }
 
 func (u *ui) openDir(dir string) {
@@ -334,11 +398,26 @@ func (u *ui) openDir(dir string) {
 
 // rescan сканирует папки в фоне. Вызывать из потока Fyne.
 func (u *ui) rescan() {
+	u.run("", nil)
+}
+
+// run в фоне выполняет action, если она есть, и сканирует папки. Ошибка action видна
+// вместе с ошибками сканирования до следующего запуска. Вызывать из потока Fyne.
+func (u *ui) run(progress string, action func() error) {
+	u.progress = progress
 	u.refresh.Disable()
 	u.updateStatus()
 
 	go func() {
+		var err error
+		if action != nil {
+			err = action()
+		}
+
 		plugins, errs := scan(u.roots)
+		if err != nil && !errors.Is(err, errCanceled) {
+			errs = append(errs, err)
+		}
 
 		fyne.Do(func() {
 			u.all, u.errs = plugins, errs
@@ -382,10 +461,10 @@ func (u *ui) update() {
 	u.updateStatus()
 }
 
-// updateStatus показывает ход сканирования либо его итог: число плагинов и ошибки.
+// updateStatus показывает ход работы либо её итог: число плагинов и ошибки.
 func (u *ui) updateStatus() {
 	if u.refresh.Disabled() {
-		u.status.SetText("Сканирование…")
+		u.status.SetText(cmp.Or(u.progress, "Сканирование…"))
 		u.showProblems(nil)
 
 		return
@@ -416,6 +495,7 @@ func main() {
 	a.Settings().SetTheme(newTheme(mode))
 
 	u := newUI(defaultRoots())
+	u.window = w
 	u.setTheme(mode)
 	w.SetPadded(false)
 	w.SetContent(u.content(func() { dragWindow(w) }))

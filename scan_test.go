@@ -133,6 +133,56 @@ func TestScan(t *testing.T) {
 	}
 }
 
+// Выключенный AU остаётся в списке с прежними сведениями и настоящим путём.
+func TestScanDisabled(t *testing.T) {
+	au, vst3, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	info := encode(t, plist.XMLFormat, map[string]any{
+		"AudioComponents":            []any{map[string]any{"name": "V: One"}, map[string]any{"name": "V: Two"}},
+		"CFBundleShortVersionString": "1.2"})
+	makeBundle(t, filepath.Join(au, "Multi.component.disabled"), info)
+	makeBundle(t, filepath.Join(au, "Copy.component"), nil)
+	makeBundle(t, filepath.Join(au, "Copy.component.disabled"), nil)
+	makeBundle(t, filepath.Join(au, "Vendor", "Upper.Component.DISABLED"), nil)
+	makeBundle(t, filepath.Join(outside, "Real.component"), nil)
+	if err := os.Symlink(filepath.Join(outside, "Real.component"), filepath.Join(au, "Link.component.disabled")); err != nil {
+		t.Fatal(err)
+	}
+	// Суффикс без расширения плагина и суффикс у другого формата плагином не считаются.
+	makeBundle(t, filepath.Join(au, "Folder.disabled"), nil)
+	makeBundle(t, filepath.Join(vst3, "Synth.vst3.disabled"), nil)
+	makeBundle(t, filepath.Join(vst3, "Synth.vst3"), nil)
+
+	// Временная папка на macOS сама лежит за ссылкой, а scan возвращает раскрытые пути.
+	auDir, err := filepath.EvalSymlinks(au)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vst3Dir, err := filepath.EvalSymlinks(vst3)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, errs := scan([]Root{{au, "AU", ".component"}, {vst3, "VST3", ".vst3"}})
+	if len(errs) != 0 {
+		t.Errorf("errs = %v, want пусто", errs)
+	}
+
+	size := strconv.Itoa(len(info))
+	multi := filepath.Join(auDir, "Multi.component.disabled")
+	want := []Plugin{
+		{Name: "Copy", Format: "AU", Path: filepath.Join(auDir, "Copy.component"), Size: "0"},
+		{Name: "Copy", Format: "AU", Path: filepath.Join(auDir, "Copy.component.disabled"), Size: "0", Disabled: true},
+		{Name: "Link", Format: "AU", Path: filepath.Join(auDir, "Link.component.disabled"), Size: "0", Disabled: true},
+		{Name: "One", Vendor: "V", Format: "AU", Version: "1.2", Path: multi, Size: size, Disabled: true},
+		{Name: "Synth", Format: "VST3", Path: filepath.Join(vst3Dir, "Synth.vst3"), Size: "0"},
+		{Name: "Two", Vendor: "V", Format: "AU", Version: "1.2", Path: multi, Size: size, Disabled: true},
+		{Name: "Upper", Format: "AU", Path: filepath.Join(auDir, "Vendor", "Upper.Component.DISABLED"), Size: "0", Disabled: true},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
 // Недоступные папки, в том числе за ссылкой на плагин, дают ошибку,
 // но не мешают найти остальные плагины.
 func TestScanUnreadable(t *testing.T) {

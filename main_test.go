@@ -147,6 +147,38 @@ func TestSizeCell(t *testing.T) {
 	}
 }
 
+func TestStateColumn(t *testing.T) {
+	newTestApp(t)
+	u := newUI(nil)
+	w := test.NewTempWindow(t, u.content(func() {}))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(1180, 700)) // размер окна при запуске
+	u.all = []Plugin{{Name: "Alpha", Format: "AU", Disabled: true}, {Name: "Beta", Format: "VST3"}}
+	u.update()
+
+	col := -1
+	total := -theme.Padding()
+	for i, c := range columns {
+		if c.title == "Состояние" {
+			col = i
+		}
+		total += u.table.widths[i] + theme.Padding()
+	}
+	for row, want := range []string{"Выключен", "Включён"} {
+		c := &cell{label: widget.NewLabel("")}
+		u.table.UpdateCell(widget.TableCellID{Row: row, Col: col}, c)
+		if c.label.Text != want {
+			t.Errorf("строка %d: %q, want %q", row, c.label.Text, want)
+		}
+		if text := c.label.MinSize().Width + cellInset; text > columns[col].width {
+			t.Errorf("«%s» не помещается: %v > %v", want, text, columns[col].width)
+		}
+	}
+	if got := u.table.Size().Width; total > got {
+		t.Errorf("колонки шире таблицы: %v > %v, нужна горизонтальная прокрутка", total, got)
+	}
+}
+
 // urlApp подменяет открытие адресов, чтобы тесты не запускали Finder.
 type urlApp struct {
 	fyne.App
@@ -158,6 +190,30 @@ type urlApp struct {
 func (a *urlApp) OpenURL(u *url.URL) error {
 	a.opened = u.String()
 	return a.err
+}
+
+// rowY возвращает середину строки при высоте по умолчанию, если таблица начинается в углу окна.
+func rowY(row int) float32 {
+	height := widget.NewLabel("").MinSize().Height + theme.Padding()
+	return newHeader().MinSize().Height + theme.Padding() + height*float32(row) + 10
+}
+
+// overlayItem находит в открытом меню или вопросе пункт или кнопку с текстом label, без них — nil.
+func overlayItem(w fyne.Window, label string) fyne.Tappable {
+	top := w.Canvas().Overlays().Top()
+	if top == nil {
+		return nil
+	}
+	var item fyne.Tappable
+	for _, o := range test.LaidOutObjects(top) {
+		if tappable, ok := o.(fyne.Tappable); ok {
+			item = tappable // текст идёт сразу после самого пункта
+		}
+		if text, ok := o.(*canvas.Text); ok && text.Text == label {
+			return item
+		}
+	}
+	return nil
 }
 
 func TestContextMenu(t *testing.T) {
@@ -174,11 +230,6 @@ func TestContextMenu(t *testing.T) {
 	u.update()
 
 	overlays := w.Canvas().Overlays()
-	// Координаты строк при высоте по умолчанию, таблица начинается в углу окна.
-	rowY := func(row int) float32 {
-		height := widget.NewLabel("").MinSize().Height + theme.Padding()
-		return newHeader().MinSize().Height + theme.Padding() + height*float32(row) + 10
-	}
 	rightClick := func(x, y float32) {
 		if top := overlays.Top(); top != nil {
 			overlays.Remove(top)
@@ -187,17 +238,11 @@ func TestContextMenu(t *testing.T) {
 	}
 	choose := func(label string) {
 		t.Helper()
-		var item fyne.Tappable
-		for _, o := range test.LaidOutObjects(overlays.Top()) {
-			if tappable, ok := o.(fyne.Tappable); ok {
-				item = tappable // текст пункта идёт сразу после самого пункта
-			}
-			if text, ok := o.(*canvas.Text); ok && text.Text == label {
-				test.Tap(item)
-				return
-			}
+		item := overlayItem(w, label)
+		if item == nil {
+			t.Fatalf("в меню нет пункта «%s»", label)
 		}
-		t.Fatalf("в меню нет пункта «%s»", label)
+		test.Tap(item)
 	}
 	check := func(row int) {
 		t.Helper()
@@ -615,7 +660,7 @@ func TestSortByHeader(t *testing.T) {
 	// Порядок по названию, как после scan.
 	u.all = []Plugin{
 		{Name: "Alpha", Vendor: "V2", Format: "VST3", Version: "10.0", Size: "1200000000", Path: "/3"},
-		{Name: "Beta", Vendor: "V1", Format: "VST3", Version: "9.0", Size: "900000", Path: "/1"},
+		{Name: "Beta", Vendor: "V1", Format: "VST3", Version: "9.0", Size: "900000", Path: "/1", Disabled: true},
 		{Name: "Gamma", Vendor: "V3", Format: "AU", Version: "", Path: "/2"},
 	}
 	u.update()
@@ -666,6 +711,7 @@ func TestSortByHeader(t *testing.T) {
 	for _, tt := range []struct{ title, asc, desc string }{
 		{"Производитель", "Beta Alpha Gamma", "Gamma Alpha Beta"},
 		{"Формат", "Gamma Alpha Beta", "Alpha Beta Gamma"},
+		{"Состояние", "Alpha Gamma Beta", "Beta Alpha Gamma"},
 		{"Путь", "Beta Gamma Alpha", "Alpha Gamma Beta"},
 		{"Размер", "Beta Alpha Gamma", "Alpha Beta Gamma"},
 		{"Версия", "Beta Alpha Gamma", "Alpha Beta Gamma"},
