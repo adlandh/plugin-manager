@@ -12,9 +12,12 @@ permissions:
 
 jobs:
   check:
-    runs-on: macos-latest
+    # macOS runners can queue for over 15 minutes. The macOS build and make build-app are not covered.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Fyne uses cgo: without these headers the packages do not compile.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1-mesa-dev xorg-dev libxkbcommon-dev libwayland-dev
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
