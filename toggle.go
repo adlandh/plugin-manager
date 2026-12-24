@@ -61,16 +61,18 @@ func togglePlugin(path string) error {
 		return fmt.Errorf("не удалось переименовать плагин: %w", err)
 	}
 
-	err := os.Rename(path, target)
-	if errors.Is(err, fs.ErrPermission) {
+	err := renameExclusive(path, target)
+
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, fs.ErrPermission):
 		return renameAsAdmin(path, target)
+	case errors.Is(err, fs.ErrExist):
+		return errTaken(path, target) // имя заняли после проверки
 	}
 
-	if err != nil {
-		return fmt.Errorf("не удалось переименовать плагин: %w", err)
-	}
-
-	return nil
+	return fmt.Errorf("не удалось переименовать %s: %w", path, err)
 }
 
 func errTaken(path, target string) error {

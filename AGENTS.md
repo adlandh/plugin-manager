@@ -49,6 +49,7 @@ One `main` package:
 
 - `scan.go`: scanning, filtering, sorting and formatting, no Fyne dependency.
 - `toggle.go`: disabling and enabling an AU by renaming it, no Fyne dependency.
+- `rename_darwin.go`: the rename that never replaces an existing name. `rename_other.go` is a plain `os.Rename` for CI on Ubuntu.
 - `main.go`: window state and layout.
 - `widgets.go`: table cell and header, title bar, buttons.
 - `theme.go`: colour palette and icons.
@@ -78,8 +79,8 @@ Scanning rules that are easy to break:
 Renaming rules (`toggle.go`):
 
 - `togglePlugin` adds or removes `disabledSuffix` in the same folder. It refuses when the new name is taken, even by a dangling symlink: never overwrite. A symlinked plugin is renamed itself, its target stays untouched.
-- It tries `os.Rename` first and asks for administrator rights only on `fs.ErrPermission`, through `osascript`; the password dialog belongs to macOS. This is the usual case: `/Library/Audio/Plug-Ins/Components` belongs to root.
-- `renameScript` runs as root, so it must stay a constant. Pass paths only as arguments and quote them with `quoted form of`; never build the script from a path. It checks again that the new name is free, because `mv` would move the plugin into an existing directory.
+- It tries `renameExclusive` first and asks for administrator rights only on `fs.ErrPermission`, through `osascript`; the password dialog belongs to macOS. This is the usual case: `/Library/Audio/Plug-Ins/Components` belongs to root.
+- `renameScript` runs as root, so it must stay a constant. Pass paths only as arguments and quote them with `quoted form of`; never build the script from a path. It checks again that the new name is free, because `mv` would move the plugin into an existing directory. That check and `mv` are not atomic: a name taken between them is an accepted gap, closing it needs a helper that runs as root.
 - A closed password dialog is recognised by the code `-128`, not by its localised text, and comes back as `errCanceled`, which is not shown to the user.
 - Tests replace the `osascript` variable, so they never ask for a password. `TestRenameScript` runs the real script without administrator rights.
 
