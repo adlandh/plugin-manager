@@ -10,7 +10,7 @@ build-app: build
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	cp Info.plist "$(APP)/Contents/"
 	install plugin-manager "$(APP)/Contents/MacOS/"
-	cp icon/AudioPlug.icns "$(APP)/Contents/Resources/"
+	cp assets/icon/AudioPlug.icns "$(APP)/Contents/Resources/"
 	test -f "$(APP)/Contents/MacOS/$$(plutil -extract CFBundleExecutable raw Info.plist)"
 	test -f "$(APP)/Contents/Resources/$$(plutil -extract CFBundleIconFile raw Info.plist)"
 	codesign --force --sign - "$(APP)"
