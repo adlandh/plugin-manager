@@ -332,12 +332,17 @@ func (u *ui) markedPlugins(disabled bool) []Plugin {
 	return list
 }
 
-// keepMarks оставляет отметки на тех же плагинах после сканирования: переключённый
-// плагин ищет под новым именем, а отметку исчезнувшего убирает.
-func (u *ui) keepMarks() {
-	found := map[string]bool{}
+// keepMarks переносит отметки на результат нового сканирования, пока в u.all лежит
+// прежний: переключённый плагин ищет под новым именем, а отметку исчезнувшего убирает.
+// Копия, которая и раньше лежала под этим именем, — другой файл.
+func (u *ui) keepMarks(plugins []Plugin) {
+	known, found := map[string]bool{}, map[string]bool{}
 
 	for _, p := range u.all {
+		known[p.Path] = true
+	}
+
+	for _, p := range plugins {
 		if p.Format == "AU" {
 			found[p.Path] = true
 		}
@@ -348,7 +353,7 @@ func (u *ui) keepMarks() {
 	for path := range u.checked {
 		if found[path] {
 			kept[path] = true
-		} else if renamed := togglePath(path); found[renamed] {
+		} else if renamed := togglePath(path); found[renamed] && !known[renamed] {
 			kept[renamed] = true
 		}
 	}
@@ -693,8 +698,8 @@ func (u *ui) run(progress string, action func() error) {
 		}
 
 		fyne.Do(func() {
+			u.keepMarks(plugins)
 			u.all, u.errs = plugins, errs
-			u.keepMarks()
 			u.refresh.Enable()
 			u.update()
 		})

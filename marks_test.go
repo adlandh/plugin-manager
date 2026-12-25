@@ -150,6 +150,17 @@ func TestMarkAll(t *testing.T) {
 	check("нет ни одного AU", nil, "/a /b /i")
 	tapAll()
 	check("нажатие без галочки", nil, "/a /b /i")
+
+	// Второй плагин файла скрыт поиском, но отмечается вместе с показанным.
+	u.checked = map[string]bool{}
+	u.all = []Plugin{{Name: "FX", Format: "AU", Path: "/g"}, {Name: "MFX", Format: "AU", Path: "/g"}}
+	u.setFormat("")
+	u.search.SetText("mfx")
+	tapAll()
+	check("файл показан частично", iconChecked, "/g")
+	if got := len(u.markedPlugins(false)); got != 2 {
+		t.Errorf("отмечено плагинов: %d, want 2", got)
+	}
 }
 
 // Поиск, фильтр и сортировка отметок не меняют, сканирование убирает только исчезнувшие.
@@ -205,6 +216,14 @@ func TestMarksKept(t *testing.T) {
 		u.toggle([]Plugin{{Path: path("Alpha.component")}, {Path: path("Taken.component")}})
 		synctest.Wait()
 		check("одно имя занято", "Alpha.component.disabled", "Beta.component.disabled", "Taken.component")
+
+		// Выключенная копия лежала рядом и раньше: это другой файл, отметка на него не переходит.
+		if err := os.RemoveAll(path("Taken.component")); err != nil {
+			t.Fatal(err)
+		}
+		u.rescan()
+		synctest.Wait()
+		check("удалена одна из двух копий", "Alpha.component.disabled", "Beta.component.disabled")
 	})
 }
 

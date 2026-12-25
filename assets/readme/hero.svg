@@ -84,8 +84,7 @@
 
     <g id="checks">
       <path d="M16 117h20v20h-20zM16 161h20v20h-20zM16 299h20v20h-20z" fill="#0B7A6D"/>
-      <path d="M21 127h10" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
-      <path d="M20 171l4 4 8-9M20 309l4 4 8-9" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+      <path d="M20 127l4 4 8-9M20 171l4 4 8-9M20 309l4 4 8-9" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
     </g>
 
     <g id="marks">
