@@ -125,6 +125,8 @@ type cell struct {
 	label           *widget.Label
 	badgeText       *canvas.Text
 	bg, line, badge *canvas.Rectangle
+	mark            *widget.Icon
+	check           fyne.Resource // галочка, nil — в ячейке её нет
 
 	widget.BaseWidget
 
@@ -134,7 +136,7 @@ type cell struct {
 func newCell() fyne.CanvasObject {
 	c := &cell{
 		label: widget.NewLabel(""), badgeText: canvas.NewText("", color.Transparent),
-		bg: newRect(), line: newRect(), badge: newRect(),
+		bg: newRect(), line: newRect(), badge: newRect(), mark: widget.NewIcon(nil),
 	}
 	c.label.Truncation = fyne.TextTruncateEllipsis
 	c.badgeText.Alignment = fyne.TextAlignCenter
@@ -147,7 +149,7 @@ func newCell() fyne.CanvasObject {
 // CreateRenderer реализует fyne.Widget.
 func (c *cell) CreateRenderer() fyne.WidgetRenderer {
 	r := &renderer{
-		objects: []fyne.CanvasObject{c.bg, c.line, c.badge, c.badgeText, c.label},
+		objects: []fyne.CanvasObject{c.bg, c.line, c.badge, c.badgeText, c.label, c.mark},
 		min:     c.label.MinSize, layout: c.arrange, refresh: c.repaint,
 	}
 	c.repaint()
@@ -171,6 +173,11 @@ func (c *cell) arrange(size fyne.Size) {
 	c.badge.Resize(badge)
 	c.badgeText.Move(c.badge.Position())
 	c.badgeText.Resize(badge)
+
+	// Там же, где значок кнопки в заголовке.
+	icon := theme.IconInlineSize()
+	c.mark.Move(fyne.NewPos(cellInset+theme.InnerPadding(), (size.Height-icon)/2))
+	c.mark.Resize(fyne.NewSquareSize(icon))
 }
 
 func (c *cell) repaint() {
@@ -193,18 +200,20 @@ func (c *cell) repaint() {
 	c.badgeText.Color = theme.Color(colorBadgeText)
 	c.badgeText.Refresh()
 	c.label.Refresh()
+	c.mark.Hidden = c.check == nil
+	c.mark.SetResource(c.check)
 }
 
 // header — заголовок колонки, по нажатию сортирует таблицу.
 type header struct {
-	button   *widget.Button
+	button   *button
 	bg, line *canvas.Rectangle
 
 	widget.BaseWidget
 }
 
 func newHeader() fyne.CanvasObject {
-	h := &header{button: widget.NewButton("", nil), bg: newRect(), line: newRect()}
+	h := &header{button: newButton("", "", nil, nil), bg: newRect(), line: newRect()}
 	h.button.Alignment = widget.ButtonAlignLeading
 	h.button.IconPlacement = widget.ButtonIconTrailingText
 	h.button.Importance = widget.LowImportance
@@ -248,15 +257,31 @@ func (h *header) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
-// pluginTable — таблица, которая сообщает о правом клике и строке под указателем.
+// pluginTable — таблица, которая сообщает о нажатиях, пробеле и строке под указателем.
 // Ячейкам методы нажатия добавлять нельзя: они перехватят и левый клик, и строки
 // перестанут выделяться.
 type pluginTable struct {
+	onTapped    func(*fyne.PointEvent)
+	onSpace     func()
 	onSecondary func(*fyne.PointEvent)
 	onHover     func(row int) // -1 — указатель вне строк
 	widths      []float32     // текущие ширины колонок: сама таблица их не сообщает
 
 	widget.Table
+}
+
+// Tapped реализует fyne.Tappable.
+func (t *pluginTable) Tapped(e *fyne.PointEvent) {
+	t.onTapped(e)
+}
+
+// TypedKey реализует fyne.Focusable. Пробел сначала выделяет текущую строку.
+func (t *pluginTable) TypedKey(e *fyne.KeyEvent) {
+	t.Table.TypedKey(e)
+
+	if e.Name == fyne.KeySpace {
+		t.onSpace()
+	}
 }
 
 // TappedSecondary реализует fyne.SecondaryTappable.

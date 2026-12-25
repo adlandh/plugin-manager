@@ -34,16 +34,28 @@ func TestContrast(t *testing.T) {
 		colorBadgeText:                     {colorBadge, colorBadgeSelected},
 	}
 
+	// Для значков достаточно 3:1.
+	marks := map[fyne.ThemeColorName][]fyne.ThemeColorName{}
+	for _, mark := range []fyne.ThemeColorName{theme.ColorNamePlaceHolder, colorLogo} {
+		marks[mark] = []fyne.ThemeColorName{
+			theme.ColorNameBackground, theme.ColorNameHeaderBackground, colorRowSelected, colorRowHover,
+		}
+	}
+
 	for _, mode := range []string{themeLight, themeDark} {
 		th := newTheme(mode)
-		for text, list := range backgrounds {
-			for _, bg := range list {
-				a, b := luminance(th.Color(text, 0)), luminance(th.Color(bg, 0))
-				if ratio := (max(a, b) + 0.05) / (min(a, b) + 0.05); ratio < 4.5 {
-					t.Errorf("%s: %s на %s — контраст %.2f", mode, text, bg, ratio)
+		check := func(pairs map[fyne.ThemeColorName][]fyne.ThemeColorName, least float64) {
+			for fg, list := range pairs {
+				for _, bg := range list {
+					a, b := luminance(th.Color(fg, 0)), luminance(th.Color(bg, 0))
+					if ratio := (max(a, b) + 0.05) / (min(a, b) + 0.05); ratio < least {
+						t.Errorf("%s: %s на %s — контраст %.2f, want %.1f", mode, fg, bg, ratio, least)
+					}
 				}
 			}
 		}
+		check(backgrounds, 4.5)
+		check(marks, 3)
 	}
 }
 
@@ -52,7 +64,7 @@ func TestIcons(t *testing.T) {
 	a := test.NewTempApp(t)
 	for _, mode := range []string{themeLight, themeDark} {
 		a.Settings().SetTheme(newTheme(mode))
-		for _, icon := range []fyne.Resource{iconSun, iconMoon, iconPlug} {
+		for _, icon := range []fyne.Resource{iconSun, iconMoon, iconPlug, iconUnchecked} {
 			c := test.NewTempWindow(t, canvas.NewImageFromResource(icon))
 			c.SetPadded(false)
 			c.Resize(fyne.NewSize(48, 48))

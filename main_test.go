@@ -152,7 +152,7 @@ func TestStateColumn(t *testing.T) {
 	u := newUI(nil)
 	w := test.NewTempWindow(t, u.content(func() {}))
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(1180, 700)) // размер окна при запуске
+	w.Resize(fyne.NewSize(1230, 700)) // размер окна при запуске
 	u.all = []Plugin{{Name: "Alpha", Format: "AU", Disabled: true}, {Name: "Beta", Format: "VST3"}}
 	u.update()
 
@@ -423,10 +423,15 @@ func TestButtonNames(t *testing.T) {
 	newTestApp(t)
 	u := newUI(nil)
 	var got []string
-	for _, b := range append(slices.Clone(u.themes), u.copyPath) {
+	u.all = []Plugin{{Name: "Alpha", Format: "AU"}}
+	u.update()
+	all, _ := newHeader().(*header)
+	u.table.UpdateHeader(widget.TableCellID{Row: -1, Col: colCheck}, all)
+	for _, b := range append(slices.Clone(u.themes), u.copyPath, all.button) {
 		got = append(got, b.AccessibilityLabel())
 	}
-	if want := []string{"Светлая тема", "Тёмная тема", "Тема как в macOS", "Скопировать путь"}; !slices.Equal(got, want) {
+	want := []string{"Светлая тема", "Тёмная тема", "Тема как в macOS", "Скопировать путь", "Отметить все показанные AU"}
+	if !slices.Equal(got, want) {
 		t.Errorf("названия кнопок %q, want %q", got, want)
 	}
 }
@@ -442,7 +447,7 @@ func TestThemeKeepsList(t *testing.T) {
 	}
 	u.search.SetText("alp")
 	u.setFormat("AU")
-	u.sort(0) // по убыванию
+	u.sort(colName) // по убыванию
 	u.table.Select(widget.TableCellID{Row: 1})
 
 	check := func(status string) {
@@ -494,7 +499,7 @@ func TestFormatButtons(t *testing.T) {
 	u.search.SetText("alp")
 	check("VST3 и запрос", 2, "Alpine", "1 плагин", "")
 	u.search.SetText("")
-	u.sort(0)
+	u.sort(colName)
 	check("сортировка", 2, "Gamma Alpine", "2 плагина", "")
 	u.all = append(u.all, Plugin{Name: "Omega", Format: "VST3"}, Plugin{Name: "Zeta", Format: "AU"})
 	u.update()
@@ -609,18 +614,18 @@ func TestPathColumnWidth(t *testing.T) {
 	if got := width(); got != 500 {
 		t.Errorf("update изменил ширину: %v, want 500", got)
 	}
-	w.Resize(fyne.NewSize(900, 400))
+	w.Resize(fyne.NewSize(1000, 400))
 	if got := width(); got != columns[last].width {
-		t.Errorf("при ширине 900 колонка %v, want %v", got, columns[last].width)
+		t.Errorf("при ширине 1000 колонка %v, want %v", got, columns[last].width)
 	}
 
 	// Остаток считается от ширин, которые другим колонкам задали мышью.
 	for i, delta := range []float32{100, -100} {
-		u.table.SetColumnWidth(0, columns[0].width+delta)
+		u.table.SetColumnWidth(colName, columns[colName].width+delta)
 		window := float32(1600 + i*100)
 		w.Resize(fyne.NewSize(window, 400))
 		if got, want := width(), window-rest-delta; got != want {
-			t.Errorf("первая колонка изменена на %v: колонка пути %v, want %v", delta, got, want)
+			t.Errorf("колонка названия изменена на %v: колонка пути %v, want %v", delta, got, want)
 		}
 	}
 }
@@ -688,6 +693,9 @@ func TestSortByHeader(t *testing.T) {
 			icon = theme.MenuDropDownIcon()
 		}
 		for name, h := range all {
+			if name == "" {
+				continue // галочка в заголовке
+			}
 			if name != title && h.button.Icon != nil {
 				t.Errorf("лишний индикатор у «%s»", name)
 			}
@@ -739,7 +747,7 @@ func TestSortScrollsToTop(t *testing.T) {
 	for i := range 50 {
 		u.all = append(u.all, Plugin{Name: fmt.Sprintf("Plugin %02d", i), Format: "AU"})
 	}
-	u.sort(2)
+	u.sort(3)
 	scroll := func(dx, dy float32) { test.Scroll(w.Canvas(), fyne.NewPos(100, 200), dx, dy) }
 	scroll(-90, 0)
 	want := w.Canvas().Capture()

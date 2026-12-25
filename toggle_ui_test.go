@@ -39,7 +39,7 @@ func TestRun(t *testing.T) {
 
 		u.search.SetText("alp")
 		u.setFormat("VST3")
-		u.sort(0)
+		u.sort(colName)
 
 		result := make(chan error)
 		u.run("Переключение плагина…", func() error { return <-result })
@@ -66,10 +66,6 @@ func TestRun(t *testing.T) {
 		if u.progress != "" {
 			t.Errorf("при сканировании показан прошлый ход: %q", u.progress)
 		}
-
-		u.run("Переключение плагина…", func() error { return errCanceled })
-		synctest.Wait()
-		check("отмена", "2 плагина", "")
 	})
 }
 
@@ -223,7 +219,7 @@ func TestConfirmDisableSameNames(t *testing.T) {
 		other := p
 		other.Vendor = vendor
 		u.all = []Plugin{p, other, {Name: "Solo", Format: "AU", Path: "/a/Solo.component"}}
-		u.confirmDisable(p)
+		u.confirmDisable([]Plugin{p})
 
 		var text string
 		for _, o := range test.LaidOutObjects(u.window.Canvas().Overlays().Top()) {

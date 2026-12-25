@@ -103,6 +103,17 @@ var (
 		"M7 9.5v3a5 5 0 0 0 10 0v-3z")
 )
 
+// Галочки в таблице. Цвета рамки и заливки из стандартной темы на фоне строк почти не видны.
+var (
+	iconUnchecked = newCheckIcon(theme.IconNameCheckButton, theme.ColorNamePlaceHolder)
+	iconChecked   = newCheckIcon(theme.IconNameCheckButtonChecked, colorLogo)
+	iconPartial   = newCheckIcon(theme.IconNameCheckButtonPartial, colorLogo)
+)
+
+func newCheckIcon(name fyne.ThemeIconName, color fyne.ThemeColorName) fyne.Resource {
+	return theme.NewColoredResource(theme.DefaultTheme().Icon(name), color)
+}
+
 func newIcon(name, path string) fyne.Resource {
 	return theme.NewThemedResource(fyne.NewStaticResource(name, []byte(
 		`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="`+path+`"/></svg>`)))
