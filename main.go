@@ -19,6 +19,12 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
+// Номера первых колонок в columns.
+const (
+	colCheck = iota // галочки, по ним таблица не сортируется
+	colName
+)
+
 // columns описывает таблицу. Последняя колонка занимает всю оставшуюся ширину,
 // width для неё — минимум.
 var columns = []struct {
@@ -30,6 +36,7 @@ var columns = []struct {
 	tag     bool // показать значение плашкой
 	mono    bool // моноширинный шрифт
 }{
+	{width: 44, value: func(Plugin) string { return "" }},
 	{title: "Название", width: 225, value: func(p Plugin) string { return p.Name }, compare: compareText},
 	{title: "Производитель", width: 180, value: func(p Plugin) string { return p.Vendor }, compare: compareText},
 	{title: "Формат", width: 110, value: func(p Plugin) string { return p.Format }, compare: compareText, tag: true},
@@ -55,7 +62,8 @@ const (
 	appName  = "Plugin Manager"
 	pathHint = "Выберите строку, чтобы увидеть полный путь"
 
-	windowButtonsWidth = 92 // место в шапке под кнопками окна macOS
+	windowButtonsWidth = 92  // место в шапке под кнопками окна macOS
+	maxNamesHeight     = 260 // высота списка плагинов в вопросе, длиннее — прокрутка
 )
 
 // Режимы темы. Любое другое значение означает автоматический режим: тему задаёт macOS.
@@ -88,8 +96,14 @@ type ui struct {
 	path     *widget.Label // полный путь выбранной строки, его можно выделить
 	copyPath *button
 	pathRow  *fyne.Container // path и copyPath
-	status   *widget.Label   // число плагинов или ход сканирования
-	problems *widget.Label   // ошибки, скрыта без них
+	marks    *fyne.Container // число отмеченных плагинов и действия с ними, скрыта без отметок
+	marked   *widget.Label
+	disable  *widget.Button
+	enable   *widget.Button
+	status   *widget.Label // число плагинов или ход сканирования
+	problems *widget.Label // ошибки, скрыта без них
+
+	checked map[string]bool // пути отмеченных файлов: выключается всегда файл целиком
 
 	format   string // действующий фильтр из formats
 	progress string // что делается, пока refresh выключена; пусто — сканирование
@@ -103,6 +117,8 @@ type ui struct {
 	hovered  int // строка под указателем или курсором клавиатуры, -1 — нет
 	sortCol  int // индекс в columns
 	sortDesc bool
+
+	checkTapped bool // последней выделена ячейка с галочкой
 }
 
 func newUI(roots []Root) *ui {
@@ -115,9 +131,12 @@ func newUI(roots []Root) *ui {
 		path:     widget.NewLabel(""),
 		status:   widget.NewLabel(""),
 		problems: widget.NewLabel(""),
+		marked:   widget.NewLabel(""),
+		checked:  map[string]bool{},
 
 		selected: -1,
 		hovered:  -1,
+		sortCol:  colName,
 	}
 	u.search.SetPlaceHolder("Поиск плагинов")
 	u.search.Icon = theme.SearchIcon()
@@ -132,6 +151,12 @@ func newUI(roots []Root) *ui {
 	u.pathRow = container.New(pathLayout{}, u.path, u.copyPath)
 	u.problems.Wrapping = fyne.TextWrapWord
 	u.problems.Hide()
+	u.disable = widget.NewButton("", func() { u.confirmDisable(u.markedPlugins(false)) })
+	u.enable = widget.NewButton("", func() { u.toggle(u.markedPlugins(true)) })
+	u.marks = container.NewHBox(u.marked, u.disable, u.enable, widget.NewButton("Снять выбор", func() {
+		clear(u.checked)
+		u.updateMarks()
+	}))
 
 	u.newSwitches()
 	u.newTable()
@@ -163,7 +188,9 @@ func (u *ui) newSwitches() {
 
 func (u *ui) newTable() {
 	u.table = &pluginTable{
+		onTapped:    u.tap,
 		onSecondary: u.showMenu,
+		onSpace:     func() { u.toggleMark(u.selected) },
 		onHover:     u.hover,
 		widths:      make([]float32, len(columns)),
 
@@ -179,6 +206,15 @@ func (u *ui) newTable() {
 	}
 	u.table.ExtendBaseWidget(u.table)
 	u.table.OnSelected = func(id widget.TableCellID) {
+		if id.Col == colCheck {
+			// На уже выделенную ячейку таблица не откликается, поэтому выделение уходит
+			// на соседнюю: иначе второе нажатие на ту же галочку пропало бы.
+			u.checkTapped = true
+			u.table.Select(widget.TableCellID{Row: id.Row, Col: colName})
+
+			return
+		}
+
 		if id.Row >= 0 && id.Row < len(u.shown) {
 			u.selected, u.hovered = id.Row, id.Row
 			u.showSelected()
@@ -224,6 +260,140 @@ func (u *ui) hover(row int) {
 	}
 }
 
+// tap выделяет строку под указателем, а нажатие на галочку ещё и меняет отметку.
+func (u *ui) tap(e *fyne.PointEvent) {
+	u.checkTapped = false
+	u.table.Table.Tapped(e)
+
+	if u.checkTapped {
+		u.toggleMark(u.selected)
+	}
+}
+
+// toggleMark ставит или снимает отметку строки. Отметить можно только AU.
+func (u *ui) toggleMark(row int) {
+	if row < 0 || u.shown[row].Format != "AU" {
+		return
+	}
+
+	if path := u.shown[row].Path; u.checked[path] {
+		delete(u.checked, path)
+	} else {
+		u.checked[path] = true
+	}
+
+	u.updateMarks()
+}
+
+// toggleShown отмечает все показанные AU, а если они уже отмечены, снимает отметки.
+func (u *ui) toggleShown() {
+	total, marked := u.countShown()
+
+	for _, p := range u.shown {
+		if p.Format != "AU" {
+			continue
+		}
+
+		if marked == total {
+			delete(u.checked, p.Path)
+		} else {
+			u.checked[p.Path] = true
+		}
+	}
+
+	u.updateMarks()
+}
+
+// countShown возвращает число показанных AU и отмеченных среди них.
+func (u *ui) countShown() (total, marked int) {
+	for _, p := range u.shown {
+		if p.Format == "AU" {
+			total++
+
+			if u.checked[p.Path] {
+				marked++
+			}
+		}
+	}
+
+	return total, marked
+}
+
+// markedPlugins возвращает отмеченные выключенные или включённые плагины, в том числе скрытые поиском.
+func (u *ui) markedPlugins(disabled bool) []Plugin {
+	var list []Plugin
+
+	for _, p := range u.all {
+		if u.checked[p.Path] && p.Disabled == disabled {
+			list = append(list, p)
+		}
+	}
+
+	return list
+}
+
+// keepMarks переносит отметки на результат нового сканирования, пока в u.all лежит
+// прежний: переключённый плагин ищет под новым именем, а отметку исчезнувшего убирает.
+// Копия, которая и раньше лежала под этим именем, — другой файл.
+func (u *ui) keepMarks(plugins []Plugin) {
+	known, found := map[string]bool{}, map[string]bool{}
+
+	for _, p := range u.all {
+		known[p.Path] = true
+	}
+
+	for _, p := range plugins {
+		if p.Format == "AU" {
+			found[p.Path] = true
+		}
+	}
+
+	kept := map[string]bool{}
+
+	for path := range u.checked {
+		if found[path] {
+			kept[path] = true
+		} else if renamed := togglePath(path); found[renamed] && !known[renamed] {
+			kept[renamed] = true
+		}
+	}
+
+	u.checked = kept
+}
+
+// updateMarks показывает отметки в таблице и действия с отмеченными плагинами под ней.
+func (u *ui) updateMarks() {
+	enabled, disabled := len(u.markedPlugins(false)), len(u.markedPlugins(true))
+	total := enabled + disabled
+	_, visible := u.countShown()
+
+	text := fmt.Sprintf("Отмечено: %d", total)
+	if visible < total {
+		text += fmt.Sprintf(", не видно в списке: %d", total-visible)
+	}
+
+	u.marked.SetText(text)
+
+	for _, b := range []struct {
+		button *widget.Button
+		text   string
+		count  int
+	}{{u.disable, "Выключить", enabled}, {u.enable, "Включить", disabled}} {
+		b.button.SetText(fmt.Sprintf("%s %d", b.text, b.count))
+		b.button.Hidden = b.count == 0
+
+		if u.refresh.Disabled() {
+			b.button.Disable()
+		} else {
+			b.button.Enable()
+		}
+	}
+
+	u.marks.Hidden = total == 0
+	u.marks.Refresh()
+	u.table.Refresh()
+}
+
 // updateCell показывает значение колонки, неизвестное — прочерком.
 func (u *ui) updateCell(id widget.TableCellID, object fyne.CanvasObject) {
 	c, ok := object.(*cell)
@@ -232,11 +402,22 @@ func (u *ui) updateCell(id widget.TableCellID, object fyne.CanvasObject) {
 	}
 
 	col := columns[id.Col]
+	p := u.shown[id.Row]
 
-	text := col.value(u.shown[id.Row])
-	if text == "" {
+	text := col.value(p)
+	c.check = nil
+
+	switch {
+	case id.Col == colCheck:
+		if p.Format == "AU" {
+			c.check = iconUnchecked
+			if u.checked[p.Path] {
+				c.check = iconChecked
+			}
+		}
+	case text == "":
 		text = "—"
-	} else if col.show != nil {
+	case col.show != nil:
 		text = col.show(text)
 	}
 
@@ -248,7 +429,8 @@ func (u *ui) updateCell(id widget.TableCellID, object fyne.CanvasObject) {
 	c.Refresh()
 }
 
-// updateHeader показывает название колонки и направление сортировки.
+// updateHeader показывает название колонки и направление сортировки, а над галочками —
+// общую галочку для всех показанных AU.
 func (u *ui) updateHeader(id widget.TableCellID, object fyne.CanvasObject) {
 	h, ok := object.(*header)
 	if !ok {
@@ -258,8 +440,30 @@ func (u *ui) updateHeader(id widget.TableCellID, object fyne.CanvasObject) {
 	// Размер заголовка таблица задаёт до этого вызова, в том числе когда колонку тянут мышью.
 	u.table.widths[id.Col] = h.Size().Width
 	h.button.Text = columns[id.Col].title
-
+	h.button.name = h.button.Text
 	h.button.Icon = nil
+	h.button.Hidden = false
+
+	if id.Col == colCheck {
+		total, marked := u.countShown()
+
+		h.button.name = "Отметить все показанные AU"
+		h.button.Hidden = total == 0
+		h.button.OnTapped = u.toggleShown
+		h.button.Icon = iconPartial
+
+		switch marked {
+		case 0:
+			h.button.Icon = iconUnchecked
+		case total:
+			h.button.Icon = iconChecked
+		}
+
+		h.Refresh()
+
+		return
+	}
+
 	if id.Col == u.sortCol {
 		h.button.Icon = theme.MenuDropUpIcon()
 		if u.sortDesc {
@@ -288,6 +492,7 @@ func (u *ui) content(onPress func()) fyne.CanvasObject {
 	))
 
 	footer := container.New(layout.NewCustomPaddedLayout(6, 6, 8, 8), container.NewVBox(
+		u.marks,
 		container.NewBorder(nil, nil, container.NewHBox(u.name, u.nameLine), u.status, u.pathRow),
 		u.problems,
 	))
@@ -321,7 +526,7 @@ func (u *ui) showMenu(e *fyne.PointEvent) {
 	// Строку по координатам умеет находить только сама таблица. Выделение снимается
 	// заранее: на уже выделенную ячейку она не откликается.
 	u.table.UnselectAll()
-	u.table.Tapped(e)
+	u.table.Table.Tapped(e)
 
 	if u.selected < 0 {
 		return // заголовок, промежуток или пустое место
@@ -335,21 +540,79 @@ func (u *ui) showMenu(e *fyne.PointEvent) {
 		fyne.NewMenuItem("Скопировать путь к папке", func() { fyne.CurrentApp().Clipboard().SetContent(dir) }),
 	)
 
-	if p.Format == "AU" {
-		item := fyne.NewMenuItem("Выключить", func() { u.confirmDisable(p) })
-		if p.Disabled {
-			item = fyne.NewMenuItem("Включить", func() { u.toggle(p) })
-		}
-
-		item.Disabled = u.refresh.Disabled()
-		menu.Items = append(menu.Items, item)
-	}
+	menu.Items = append(menu.Items, u.toggleItems(p)...)
 
 	widget.ShowPopUpMenuAtPosition(menu, fyne.CurrentApp().Driver().CanvasForObject(u.table), e.AbsolutePosition)
 }
 
-// confirmDisable спрашивает, выключить ли плагин, и называет все Audio Units из его файла.
-func (u *ui) confirmDisable(p Plugin) {
+// toggleItems возвращает пункты меню, которые выключают и включают AU: только этот
+// или все отмеченные, если он отмечен вместе с плагинами из других файлов.
+func (u *ui) toggleItems(p Plugin) []*fyne.MenuItem {
+	if p.Format != "AU" {
+		return nil
+	}
+
+	var items []*fyne.MenuItem
+
+	switch {
+	case u.checked[p.Path] && len(u.checked) > 1:
+		// Плагины запоминаются сразу, как и в showMenu.
+		if list := u.markedPlugins(false); len(list) > 0 {
+			items = append(items, fyne.NewMenuItem("Выключить "+formatCount(len(list)), func() { u.confirmDisable(list) }))
+		}
+
+		if list := u.markedPlugins(true); len(list) > 0 {
+			items = append(items, fyne.NewMenuItem("Включить "+formatCount(len(list)), func() { u.toggle(list) }))
+		}
+	case p.Disabled:
+		items = append(items, fyne.NewMenuItem("Включить", func() { u.toggle([]Plugin{p}) }))
+	default:
+		items = append(items, fyne.NewMenuItem("Выключить", func() { u.confirmDisable([]Plugin{p}) }))
+	}
+
+	for _, item := range items {
+		item.Disabled = u.refresh.Disabled()
+	}
+
+	return items
+}
+
+// pluginPaths возвращает пути файлов, в которых лежат плагины, без повторов.
+func pluginPaths(plugins []Plugin) []string {
+	var paths []string
+
+	for _, p := range plugins {
+		if !slices.Contains(paths, p.Path) {
+			paths = append(paths, p.Path)
+		}
+	}
+
+	return paths
+}
+
+// confirmDisable спрашивает, выключить ли плагины, и называет их все.
+func (u *ui) confirmDisable(plugins []Plugin) {
+	answer := func(yes bool) {
+		if yes {
+			u.toggle(plugins)
+		}
+	}
+
+	var question *dialog.ConfirmDialog
+	if len(pluginPaths(plugins)) == 1 {
+		question = dialog.NewConfirm("Выключить плагин?", u.disableText(plugins[0]), answer, u.window)
+		question.SetConfirmText("Выключить")
+		question.SetDismissText("Отмена")
+	} else {
+		question = dialog.NewCustomConfirm("Выключить "+formatCount(len(plugins))+"?", "Выключить", "Отмена",
+			groupQuestion(plugins), answer, u.window)
+	}
+
+	question.Show()
+}
+
+// disableText предупреждает о выключении файла с плагином p и называет все Audio Units из этого файла.
+func (u *ui) disableText(p Plugin) string {
 	var names []string // одинаковые имена остаются: в таблице это тоже разные строки
 
 	for _, other := range u.all {
@@ -366,24 +629,39 @@ func (u *ui) confirmDisable(p Plugin) {
 			"а проекты с ними откроются без них."
 	}
 
-	question := dialog.NewConfirm("Выключить плагин?", text+" Перед выключением закройте эти программы.",
-		func(yes bool) {
-			if yes {
-				u.toggle(p)
-			}
-		}, u.window)
-	question.SetConfirmText("Выключить")
-	question.SetDismissText("Отмена")
-	question.Show()
+	return text + " Перед выключением закройте эти программы."
 }
 
-// toggle выключает или включает плагин в фоне и обновляет список.
-func (u *ui) toggle(p Plugin) {
+// groupQuestion собирает предупреждение и список плагинов. Длинный список прокручивается,
+// чтобы вопрос помещался в окно.
+func groupQuestion(plugins []Plugin) fyne.CanvasObject {
+	names := make([]string, 0, len(plugins))
+	for _, p := range plugins {
+		names = append(names, p.Name)
+	}
+
+	list := container.NewVScroll(widget.NewLabel(strings.Join(names, "\n")))
+	list.SetMinSize(fyne.NewSize(0, min(list.Content.MinSize().Height, maxNamesHeight)))
+
+	// Строки разбиты вручную: высоту переносимого текста Fyne узнаёт только после показа вопроса.
+	return container.NewVBox(widget.NewLabel("Плагины исчезнут из GarageBand и всех других программ с Audio Units,\n"+
+		"а проекты с ними откроются без них. Перед выключением закройте эти программы."), list)
+}
+
+// toggle выключает или включает плагины в фоне и обновляет список.
+func (u *ui) toggle(plugins []Plugin) {
 	if u.refresh.Disabled() {
 		return // пока меню или вопрос были открыты, началась другая работа
 	}
 
-	u.run("Переключение плагина…", func() error { return togglePlugin(p.Path) })
+	paths := pluginPaths(plugins)
+
+	progress := "Переключение плагина…"
+	if len(paths) > 1 {
+		progress = "Переключение плагинов…"
+	}
+
+	u.run(progress, func() error { return togglePlugins(paths) })
 }
 
 func (u *ui) openDir(dir string) {
@@ -415,11 +693,12 @@ func (u *ui) run(progress string, action func() error) {
 		}
 
 		plugins, errs := scan(u.roots)
-		if err != nil && !errors.Is(err, errCanceled) {
+		if err != nil {
 			errs = append(errs, err)
 		}
 
 		fyne.Do(func() {
+			u.keepMarks(plugins)
 			u.all, u.errs = plugins, errs
 			u.refresh.Enable()
 			u.update()
@@ -463,6 +742,8 @@ func (u *ui) update() {
 
 // updateStatus показывает ход работы либо её итог: число плагинов и ошибки.
 func (u *ui) updateStatus() {
+	u.updateMarks()
+
 	if u.refresh.Disabled() {
 		u.status.SetText(cmp.Or(u.progress, "Сканирование…"))
 		u.showProblems(nil)
@@ -499,7 +780,7 @@ func main() {
 	u.setTheme(mode)
 	w.SetPadded(false)
 	w.SetContent(u.content(func() { dragWindow(w) }))
-	w.Resize(fyne.NewSize(1180, 700))
+	w.Resize(fyne.NewSize(1230, 700))
 	w.Canvas().Focus(u.search)
 	a.Lifecycle().SetOnStarted(func() { unifyTitleBar(w) })
 	u.rescan()

@@ -57,7 +57,7 @@ func snapshot(t *testing.T, dir string) map[string]string {
 	return found
 }
 
-func TestTogglePlugin(t *testing.T) {
+func TestTogglePlugins(t *testing.T) {
 	calls := stubOsascript(t, "", nil)
 	dir := t.TempDir()
 	enabled := filepath.Join(dir, "Vendor", "My Synth.component")
@@ -65,7 +65,7 @@ func TestTogglePlugin(t *testing.T) {
 	makeBundle(t, enabled, []byte("info"))
 	before := snapshot(t, dir)
 
-	if err := togglePlugin(enabled); err != nil {
+	if err := togglePlugins([]string{enabled}); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{}
@@ -76,7 +76,7 @@ func TestTogglePlugin(t *testing.T) {
 		t.Errorf("после выключения %v\nwant %v", got, want)
 	}
 
-	if err := togglePlugin(disabled); err != nil {
+	if err := togglePlugins([]string{disabled}); err != nil {
 		t.Fatal(err)
 	}
 	if got := snapshot(t, dir); !maps.Equal(got, before) {
@@ -92,7 +92,7 @@ func TestTogglePluginUpperCase(t *testing.T) {
 	dir := t.TempDir()
 	makeBundle(t, filepath.Join(dir, "Synth.component.DISABLED"), nil)
 
-	if err := togglePlugin(filepath.Join(dir, "Synth.component.DISABLED")); err != nil {
+	if err := togglePlugins([]string{filepath.Join(dir, "Synth.component.DISABLED")}); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{"": "каталог", "/Synth.component": "каталог", "/Synth.component/Contents": "каталог"}
@@ -112,7 +112,7 @@ func TestTogglePluginSymlink(t *testing.T) {
 	}
 	before := snapshot(t, outside)
 
-	if err := togglePlugin(link); err != nil {
+	if err := togglePlugins([]string{link}); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{"": "каталог", "/Link.component.disabled": "ссылка " + bundle}
@@ -145,7 +145,7 @@ func TestTogglePluginErrors(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(dir, tt.file)
-			err := togglePlugin(path)
+			err := togglePlugins([]string{path})
 			if err == nil {
 				t.Fatal("ошибки нет")
 			}
@@ -167,13 +167,7 @@ func TestTogglePluginAsAdmin(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, oddName)
 	makeBundle(t, path, nil)
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) }) // иначе папку не удалить
-	if err := os.WriteFile(filepath.Join(dir, "probe"), nil, 0o644); err == nil {
-		t.Skip("права процесса позволяют писать в папку с режимом 555")
-	}
+	readOnly(t, dir)
 
 	failed := errors.New("exit status 1")
 	for _, tt := range []struct {
@@ -183,15 +177,15 @@ func TestTogglePluginAsAdmin(t *testing.T) {
 	}{
 		{"успех", "", nil, func(err error) bool { return err == nil }},
 		{"отмена", "33:214: execution error: Пользователь отменил операцию. (-128)", failed,
-			func(err error) bool { return errors.Is(err, errCanceled) }},
+			func(err error) bool { return err == nil }},
 		{"ошибка", "33:214: execution error: mv: нет места (1)", failed, func(err error) bool {
-			return errors.Is(err, failed) && !errors.Is(err, errCanceled) &&
+			return errors.Is(err, failed) &&
 				strings.Contains(err.Error(), path) && strings.Contains(err.Error(), "нет места")
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			calls := stubOsascript(t, tt.out, tt.err)
-			if err := togglePlugin(path); !tt.check(err) {
+			if err := togglePlugins([]string{path}); !tt.check(err) {
 				t.Errorf("неожиданный результат: %v", err)
 			}
 			want := []string{renameScript, path, path + ".disabled"}
@@ -202,15 +196,88 @@ func TestTogglePluginAsAdmin(t *testing.T) {
 	}
 }
 
-// Имя заняли, пока было открыто окно пароля: причина та же, что и без пароля.
-func TestRenameAsAdminNameTaken(t *testing.T) {
-	stubOsascript(t, "33:214: execution error: The command exited with a non-zero status. (1)", errors.New("exit status 1"))
-	path := filepath.Join(t.TempDir(), "Synth.component")
-	makeBundle(t, path+".disabled", nil)
+// Группа из общей и своей папки: пароль нужен один раз, неудачи и отказ не мешают остальным.
+func TestTogglePluginsGroup(t *testing.T) {
+	const problem = "Taken.component: имя Taken.component.disabled занято"
+	for _, tt := range []struct {
+		name, out string
+		err       error
+	}{
+		{"успех", "", nil},
+		{"отмена", "execution error: Отменено. (-128)", errors.New("exit status 1")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := stubOsascript(t, tt.out, tt.err)
+			own, shared := t.TempDir(), t.TempDir()
+			var paths []string
+			for _, path := range []string{
+				filepath.Join(shared, "One.component"), filepath.Join(own, "Taken.component"),
+				filepath.Join(own, "Mine.component"), filepath.Join(shared, "Two.component.disabled"),
+			} {
+				makeBundle(t, path, nil)
+				paths = append(paths, path)
+			}
+			makeBundle(t, filepath.Join(own, "Taken.component.disabled"), nil)
+			readOnly(t, shared)
 
-	err := renameAsAdmin(path, path+".disabled")
-	if err == nil || !strings.Contains(err.Error(), "имя Synth.component.disabled занято") {
-		t.Errorf("ошибка %v, want причину «имя занято»", err)
+			err := togglePlugins(paths)
+			if err == nil {
+				t.Fatal("нет ошибки о занятом имени")
+			}
+			if lines := strings.Split(err.Error(), "\n"); len(lines) != 1 || !strings.Contains(lines[0], problem) {
+				t.Errorf("ошибка %q, want только %q", err, problem)
+			}
+			if _, err := os.Lstat(filepath.Join(own, "Mine.component.disabled")); err != nil {
+				t.Errorf("плагин после ошибки не переключён: %v", err)
+			}
+			want := []string{renameScript, paths[0], paths[0] + ".disabled", paths[3], filepath.Join(shared, "Two.component")}
+			if len(*calls) != 1 || !slices.Equal((*calls)[0], want) {
+				t.Errorf("вызовы %q\nwant один %q", *calls, want)
+			}
+		})
+	}
+}
+
+// readOnly запрещает запись в папку до конца теста.
+func readOnly(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) }) // иначе папку не удалить
+	if err := os.WriteFile(filepath.Join(dir, "probe"), nil, 0o644); err == nil {
+		t.Skip("права процесса позволяют писать в папку с режимом 555")
+	}
+}
+
+// Скрипт сообщает только об ошибке, а какие плагины переименованы, видно по диску.
+func TestToggleAsAdminErrors(t *testing.T) {
+	stubOsascript(t, "33:214: execution error: mv: нет места (1)", errors.New("exit status 1"))
+	dir := t.TempDir()
+	path := func(name string) string { return filepath.Join(dir, name+".component") }
+	makeBundle(t, path("Done")+".disabled", nil) // уже переименован
+	makeBundle(t, path("Taken"), nil)
+	makeBundle(t, path("Taken")+".disabled", nil)
+	makeBundle(t, path("Full"), nil)
+
+	err := toggleAsAdmin([]string{path("Done"), path("Taken"), path("Gone"), path("Full")})
+	if err == nil {
+		t.Fatal("ошибки нет")
+	}
+	want := []string{
+		path("Taken") + ": имя Taken.component.disabled занято", path("Gone") + ": no such file", path("Full") + " с правами",
+	}
+	lines := strings.Split(err.Error(), "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("ошибки %q, want %d", lines, len(want))
+	}
+	for i, line := range lines {
+		if !strings.Contains(line, want[i]) {
+			t.Errorf("ошибка %q, want %q", line, want[i])
+		}
+	}
+	if !strings.Contains(lines[2], "нет места") {
+		t.Errorf("в ошибке %q нет причины", lines[2])
 	}
 }
 
@@ -224,25 +291,39 @@ func TestRenameScript(t *testing.T) {
 		t.Fatal("скрипт не запрашивает права администратора")
 	}
 	dir := t.TempDir()
-	path := filepath.Join(dir, oddName)
-	makeBundle(t, path, nil)
+	odd, last := filepath.Join(dir, oddName), filepath.Join(dir, "Last.component.disabled")
+	pairs := func(paths ...string) (args []string) {
+		for _, path := range paths {
+			args = append(args, path, togglePath(path))
+		}
+		return args
+	}
+	makeBundle(t, odd, nil)
+	makeBundle(t, last, nil)
 
-	if out, err := osascript(script, path, path+".disabled"); err != nil {
+	if out, err := osascript(script, pairs(odd, last)...); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	renamed := "/" + oddName + ".disabled"
-	want := map[string]string{"": "каталог", renamed: "каталог", renamed + "/Contents": "каталог"}
+	want := map[string]string{
+		"": "каталог", renamed: "каталог", renamed + "/Contents": "каталог",
+		"/Last.component": "каталог", "/Last.component/Contents": "каталог",
+	}
 	if got := snapshot(t, dir); !maps.Equal(got, want) {
 		t.Errorf("got %v\nwant %v", got, want)
 	}
 
-	// Занятое имя: плагин не попадает внутрь существующего каталога.
-	makeBundle(t, path, nil)
-	before := snapshot(t, dir)
-	if _, err := osascript(script, path, path+".disabled"); err == nil {
+	// Занятое имя и пропавший файл не мешают последнему плагину,
+	// а плагин с занятым именем не попадает внутрь существующего каталога.
+	makeBundle(t, odd, nil)
+	want["/"+oddName], want["/"+oddName+"/Contents"] = "каталог", "каталог"
+	delete(want, "/Last.component")
+	delete(want, "/Last.component/Contents")
+	want["/Last.component.disabled"], want["/Last.component.disabled/Contents"] = "каталог", "каталог"
+	if _, err := osascript(script, pairs(odd, filepath.Join(dir, "Gone.component"), togglePath(last))...); err == nil {
 		t.Error("ошибки нет, хотя имя занято")
 	}
-	if got := snapshot(t, dir); !maps.Equal(got, before) {
-		t.Errorf("файлы изменились: %v\nwant %v", got, before)
+	if got := snapshot(t, dir); !maps.Equal(got, want) {
+		t.Errorf("файлы %v\nwant %v", got, want)
 	}
 }
